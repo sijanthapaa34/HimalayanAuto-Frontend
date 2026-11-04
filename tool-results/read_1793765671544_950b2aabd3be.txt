@@ -1,0 +1,1986 @@
+     1→# MASTER LOVABLE PROMPT
+     2→
+     3→# CF MOTOR — GARAGE, SERVICE, SALES & INVENTORY MANAGEMENT SYSTEM
+     4→
+     5→## 1. Project Overview
+     6→
+     7→Build a complete, professional, frontend-focused **Garage Management, Motorcycle Inventory, Spare Parts Inventory, Service Management, and Sales Management System** for CF Motor, a motorcycle showroom and service center located at Buddha Chowk, Pokhara, Nepal.
+     8→
+     9→This is an internal business management portal used by:
+    10→
+    11→- Admin / Owner
+    12→- Service Staff
+    13→- Sales Staff
+    14→
+    15→All users must access the system through the **same login portal**, but after authentication, each user must see a different dashboard according to their assigned role and permissions.
+    16→
+    17→The software must combine:
+    18→
+    19→1. Motorcycle showroom inventory management.
+    20→2. Spare parts and accessories inventory management.
+    21→3. Garage and workshop management.
+    22→4. Customer management.
+    23→5. Motorcycle service history.
+    24→6. Job card management.
+    25→7. Motorcycle sales.
+    26→8. Spare parts and accessories sales.
+    27→9. Supplier and purchase management.
+    28→10. Billing and payment management.
+    29→11. Stock tracking and automatic stock deduction.
+    30→12. Business reports and analytics.
+    31→
+    32→The objective is to create a genuine, practical, staff-friendly software product that a real motorcycle showroom and service center could use daily.
+    33→
+    34→**Important: This is a frontend implementation task in Lovable.**
+    35→
+    36→Focus on building the complete user interface, navigation, dashboards, forms, tables, modals, workflows, interactions, and realistic frontend data handling.
+    37→
+    38→Do not build a public-facing customer website in this project. This is the internal management system.
+    39→
+    40→---
+    41→
+    42→# 2. Design Philosophy — Extremely Important
+    43→
+    44→The software must look like a real business application developed by an experienced software company for a motorcycle dealership.
+    45→
+    46→It must NOT look like a generic AI-generated dashboard template.
+    47→
+    48→## Design characteristics
+    49→
+    50→- Simple.
+    51→- Professional.
+    52→- Clean.
+    53→- Practical.
+    54→- Easy to understand.
+    55→- Easy to use.
+    56→- Staff-friendly.
+    57→- Admin-friendly.
+    58→- Efficient for daily operations.
+    59→- Realistic.
+    60→- Minimal and functional.
+    61→
+    62→Avoid:
+    63→
+    64→- Excessive gradients.
+    65→- Oversized decorative headings.
+    66→- Huge rounded cards everywhere.
+    67→- Unnecessary animations.
+    68→- Glassmorphism.
+    69→- Excessive shadows.
+    70→- Funky colors.
+    71→- AI-generated dashboard aesthetics.
+    72→- Excessive empty space.
+    73→- Overly complicated charts.
+    74→- Decorative illustrations.
+    75→- Random icons.
+    76→- Fancy dashboard widgets that have no practical purpose.
+    77→
+    78→This is software used by real employees who need to work quickly.
+    79→
+    80→The interface should prioritize functionality and clarity over visual decoration.
+    81→
+    82→## Visual Style
+    83→
+    84→Use a restrained business application design.
+    85→
+    86→Suggested design direction:
+    87→
+    88→- White or very light gray main background.
+    89→- Dark charcoal sidebar.
+    90→- Neutral gray borders.
+    91→- Black or dark gray text.
+    92→- One restrained accent color inspired by motorcycle showroom branding.
+    93→- Red/orange may be used selectively for important actions, warnings, or branding.
+    94→- Green for successful operations.
+    95→- Yellow/orange for warnings.
+    96→- Red for errors or critical inventory alerts.
+    97→
+    98→Do not use colors excessively.
+    99→
+   100→## Typography
+   101→
+   102→Use a clean, readable professional font such as:
+   103→
+   104→- Inter.
+   105→- Manrope.
+   106→- IBM Plex Sans.
+   107→
+   108→Use consistent typography throughout the application.
+   109→
+   110→## Components
+   111→
+   112→Use:
+   113→
+   114→- Compact tables.
+   115→- Simple cards.
+   116→- Practical forms.
+   117→- Clear labels.
+   118→- Small status badges.
+   119→- Useful dropdowns.
+   120→- Accessible modals.
+   121→- Searchable selectors.
+   122→- Consistent buttons.
+   123→
+   124→Use rounded corners moderately. Avoid making every component excessively rounded.
+   125→
+   126→## Images
+   127→
+   128→**Do not generate AI images.**
+   129→
+   130→This is an internal business management system, not a promotional website.
+   131→
+   132→Where images are required:
+   133→
+   134→- Use simple image placeholders.
+   135→- Use a neutral product placeholder.
+   136→- Use the same placeholder image consistently where appropriate.
+   137→- Allow staff to upload actual product images.
+   138→- Use existing project assets if available.
+   139→
+   140→Do not create fake motorcycle photography, fake showroom photos, or AI-generated product images.
+   141→
+   142→The system should remain functional even when no product images are uploaded.
+   143→
+   144→---
+   145→
+   146→# 3. Technology and Frontend Requirements
+   147→
+   148→Use Lovable's supported frontend stack.
+   149→
+   150→Preferred:
+   151→
+   152→- React.
+   153→- TypeScript.
+   154→- Tailwind CSS.
+   155→- shadcn/ui.
+   156→- Lucide icons.
+   157→- React Hook Form.
+   158→- Zod validation.
+   159→- TanStack Table, if appropriate.
+   160→- Reusable components.
+   161→
+   162→Use the existing project architecture if one already exists.
+   163→
+   164→Do not unnecessarily rebuild existing components.
+   165→
+   166→The frontend should be structured so that a backend can be connected later.
+   167→
+   168→If a backend already exists, inspect its available API and integrate with it rather than creating duplicate data models.
+   169→
+   170→For frontend demonstration, use realistic mock data and a centralized data/service layer.
+   171→
+   172→Do not scatter hardcoded business data throughout individual components.
+   173→
+   174→---
+   175→
+   176→# 4. Application Structure
+   177→
+   178→Create a single internal portal.
+   179→
+   180→Suggested structure:
+   181→
+   182→```text
+   183→CF Motor Management System
+   184→│
+   185→├── Authentication
+   186→│   └── Login
+   187→│
+   188→├── Admin Dashboard
+   189→│
+   190→├── Service Dashboard
+   191→│
+   192→├── Sales Dashboard
+   193→│
+   194→├── Inventory
+   195→│   ├── Motorcycles
+   196→│   ├── Spare Parts
+   197→│   ├── Accessories
+   198→│   └── Stock Movements
+   199→│
+   200→├── Garage / Workshop
+   201→│   ├── Service Bookings
+   202→│   ├── Job Cards
+   203→│   ├── Service History
+   204→│   ├── Vehicle History
+   205→│   └── Workshop Management
+   206→│
+   207→├── Sales
+   208→│   ├── New Sale
+   209→│   ├── Motorcycle Sales
+   210→│   ├── Spare Parts Sales
+   211→│   ├── Accessories Sales
+   212→│   └── Sales History
+   213→│
+   214→├── Customers
+   215→│   ├── Customer Directory
+   216→│   ├── Customer Profile
+   217→│   ├── Vehicle Ownership
+   218→│   └── Customer History
+   219→│
+   220→├── Suppliers
+   221→│   ├── Supplier Directory
+   222→│   ├── Purchase Orders
+   223→│   └── Purchase History
+   224→│
+   225→├── Billing & Payments
+   226→│
+   227→├── Reports
+   228→│
+   229→├── Notifications
+   230→│
+   231→└── Settings
+   232→```
+   233→
+   234→The final navigation should be organized logically and avoid overwhelming staff.
+   235→
+   236→---
+   237→
+   238→# 5. Authentication and Role-Based Access Control
+   239→
+   240→## Shared Login Portal
+   241→
+   242→Create one login page for all users.
+   243→
+   244→Login fields:
+   245→
+   246→- Email or username.
+   247→- Password.
+   248→- Show/hide password.
+   249→- Remember me.
+   250→- Login button.
+   251→- Forgot password.
+   252→- Loading state.
+   253→- Error messages.
+   254→
+   255→Keep the login page simple and professional.
+   256→
+   257→Do not create separate login pages for Admin, Service Staff, and Sales Staff.
+   258→
+   259→## Role-Based Redirection
+   260→
+   261→After login:
+   262→
+   263→- Admin → Admin Dashboard.
+   264→- Service Staff → Service Dashboard.
+   265→- Sales Staff → Sales Dashboard.
+   266→
+   267→The role should be determined from the authenticated user's account, not from a role selector on the login screen.
+   268→
+   269→Do not allow users to select Admin or Staff during login.
+   270→
+   271→## Roles
+   272→
+   273→### Admin
+   274→
+   275→Admin has complete access to the system.
+   276→
+   277→Admin can:
+   278→
+   279→- View all dashboards.
+   280→- Manage all users.
+   281→- Create staff accounts.
+   282→- Edit staff roles.
+   283→- Manage inventory.
+   284→- Manage purchases.
+   285→- Manage suppliers.
+   286→- Manage motorcycle stock.
+   287→- Manage spare parts.
+   288→- Manage accessories.
+   289→- Manage job cards.
+   290→- Manage customers.
+   291→- Manage vehicle histories.
+   292→- Manage sales.
+   293→- Manage discounts.
+   294→- Manage payments.
+   295→- Manage reports.
+   296→- Manage pricing.
+   297→- View costs and profit.
+   298→- Modify system settings.
+   299→- Override authorized operations.
+   300→- View all activity logs.
+   301→
+   302→Admin must have all capabilities available to Service Staff and Sales Staff.
+   303→
+   304→### Service Staff
+   305→
+   306→Service Staff can access:
+   307→
+   308→- Service Dashboard.
+   309→- Motorcycle inventory.
+   310→- Spare parts inventory.
+   311→- Accessories inventory.
+   312→- Purchase and stock receiving.
+   313→- Supplier information, as permitted.
+   314→- Job cards.
+   315→- Customer information.
+   316→- Vehicle information.
+   317→- Service history.
+   318→- Workshop activities.
+   319→- Stock adjustments, subject to permissions.
+   320→- Service-related reports.
+   321→
+   322→Service Staff should not automatically access:
+   323→
+   324→- Full business profit reports.
+   325→- Sensitive financial information.
+   326→- User permission management.
+   327→- Administrative system settings.
+   328→
+   329→### Sales Staff
+   330→
+   331→Sales Staff can access:
+   332→
+   333→- Sales Dashboard.
+   334→- Motorcycle catalog.
+   335→- Spare parts catalog.
+   336→- Accessories catalog.
+   337→- Customer directory.
+   338→- New sales.
+   339→- Sales history.
+   340→- Invoices.
+   341→- Payment recording.
+   342→- Job cards related to sales.
+   343→- Customer inquiries.
+   344→- Authorized discounts.
+   345→
+   346→Sales Staff should not automatically access:
+   347→
+   348→- Supplier purchase costs.
+   349→- Full inventory valuation.
+   350→- Sensitive profit reports.
+   351→- Staff permissions.
+   352→- Administrative system settings.
+   353→
+   354→## Permissions
+   355→
+   356→Create a permission structure that supports:
+   357→
+   358→- View.
+   359→- Create.
+   360→- Edit.
+   361→- Delete.
+   362→- Approve.
+   363→- Cancel.
+   364→- Manage payments.
+   365→- View cost price.
+   366→- View profit.
+   367→- Apply discounts.
+   368→- Adjust stock.
+   369→
+   370→Admin should be able to configure permissions for individual staff members.
+   371→
+   372→The UI should hide unauthorized menu items and actions.
+   373→
+   374→For example:
+   375→
+   376→- Sales Staff may see selling price but not supplier cost price.
+   377→- Service Staff may manage stock but not see company-wide profit.
+   378→- Admin sees all fields and controls.
+   379→
+   380→For a frontend prototype, implement role-based UI behavior using a centralized authentication and permission context.
+   381→
+   382→If the project connects to a backend, enforce permissions server-side as well. Frontend role checks alone are not sufficient security.
+   383→
+   384→---
+   385→
+   386→# 6. Admin Dashboard
+   387→
+   388→Create a professional dashboard for the owner or administrator.
+   389→
+   390→The admin dashboard should provide a clear overview of the entire business.
+   391→
+   392→## Dashboard Summary
+   393→
+   394→Display useful metrics:
+   395→
+   396→- Total motorcycles.
+   397→- Motorcycles in stock.
+   398→- Motorcycles reserved.
+   399→- Motorcycles sold.
+   400→- Total spare parts.
+   401→- Total accessories.
+   402→- Low-stock items.
+   403→- Out-of-stock items.
+   404→- Today's sales.
+   405→- Monthly sales.
+   406→- Today's service jobs.
+   407→- Pending job cards.
+   408→- Completed services.
+   409→- Pending payments.
+   410→- Total customers.
+   411→- New customers.
+   412→- Active suppliers.
+   413→
+   414→## Dashboard Layout
+   415→
+   416→Use a compact dashboard.
+   417→
+   418→At the top:
+   419→
+   420→- Greeting.
+   421→- Current date.
+   422→- Search.
+   423→- Notification icon.
+   424→- Profile menu.
+   425→
+   426→Below:
+   427→
+   428→- Important summary cards.
+   429→- Recent sales.
+   430→- Recent job cards.
+   431→- Low-stock alerts.
+   432→- Pending service jobs.
+   433→- Recent inventory movements.
+   434→
+   435→## Charts
+   436→
+   437→Include practical charts:
+   438→
+   439→- Monthly sales.
+   440→- Sales by category.
+   441→- Service jobs over time.
+   442→- Inventory category distribution.
+   443→
+   444→Charts must be simple and readable.
+   445→
+   446→Do not fill the dashboard with unnecessary charts.
+   447→
+   448→## Admin Quick Actions
+   449→
+   450→Provide buttons for:
+   451→
+   452→- Add Motorcycle.
+   453→- Add Spare Part.
+   454→- Add Accessory.
+   455→- Record Purchase.
+   456→- Create Job Card.
+   457→- New Sale.
+   458→- Add Customer.
+   459→- Add Supplier.
+   460→
+   461→---
+   462→
+   463→# 7. Service Staff Dashboard
+   464→
+   465→Create a separate dashboard optimized for workshop and inventory operations.
+   466→
+   467→Service staff should immediately understand what needs to be done.
+   468→
+   469→## Dashboard Summary
+   470→
+   471→Display:
+   472→
+   473→- Today's service jobs.
+   474→- Pending job cards.
+   475→- In-progress services.
+   476→- Completed services.
+   477→- Vehicles waiting for service.
+   478→- Low-stock spare parts.
+   479→- Recently received inventory.
+   480→- Today's service schedule.
+   481→
+   482→## Quick Actions
+   483→
+   484→- Create Job Card.
+   485→- Find Customer.
+   486→- Find Motorcycle.
+   487→- Record Service.
+   488→- Receive Stock.
+   489→- Add Spare Part.
+   490→- Add Accessory.
+   491→- Update Inventory.
+   492→
+   493→## Today's Workshop
+   494→
+   495→Display a list of active jobs:
+   496→
+   497→| Job Card | Customer | Motorcycle | Service Type | Status |
+   498→| -------- | -------- | ---------- | ------------ | ------ |
+   499→
+   500→Allow staff to quickly:
+   501→
+   502→- Open a job card.
+   503→- Update service status.
+   504→- Add notes.
+   505→- Add spare parts.
+   506→- Record labor.
+   507→- Complete service.
+   508→
+   509→---
+   510→
+   511→# 8. Sales Staff Dashboard
+   512→
+   513→Create a separate dashboard for sales staff.
+   514→
+   515→## Dashboard Summary
+   516→
+   517→Display:
+   518→
+   519→- Today's sales.
+   520→- Monthly sales.
+   521→- Motorcycle sales.
+   522→- Spare parts sales.
+   523→- Accessories sales.
+   524→- Pending payments.
+   525→- Recent transactions.
+   526→- Customer inquiries.
+   527→
+   528→## Quick Actions
+   529→
+   530→- New Sale.
+   531→- Sell Motorcycle.
+   532→- Sell Spare Parts.
+   533→- Sell Accessories.
+   534→- Find Customer.
+   535→- Add Customer.
+   536→- View Sales History.
+   537→
+   538→## Sales Interface
+   539→
+   540→The sales dashboard should prioritize speed.
+   541→
+   542→Use a clean POS-style interface.
+   543→
+   544→Sales staff should be able to:
+   545→
+   546→1. Search products.
+   547→2. Select products.
+   548→3. Add them to a cart.
+   549→4. Adjust quantity.
+   550→5. Apply an authorized discount.
+   551→6. Select customer.
+   552→7. Record payment.
+   553→8. Generate invoice.
+   554→9. Complete sale.
+   555→
+   556→The system must automatically update inventory after successful payment verification.
+   557→
+   558→---
+   559→
+   560→# 9. Centralized Inventory Management
+   561→
+   562→This is one of the most important modules.
+   563→
+   564→All motorcycles, spare parts, and accessories must be managed from a single inventory system.
+   565→
+   566→The public website and internal management system should eventually use the same centralized inventory data.
+   567→
+   568→## Inventory Categories
+   569→
+   570→Create three primary inventory categories:
+   571→
+   572→### A. Motorcycles
+   573→
+   574→Examples:
+   575→
+   576→- KTM.
+   577→- CFMoto.
+   578→- Royal Enfield.
+   579→- Other motorcycle brands managed by CF Motor.
+   580→
+   581→Do not assume every brand is available.
+   582→
+   583→### B. Spare Parts
+   584→
+   585→Examples:
+   586→
+   587→- Disc brake.
+   588→- Brake pad.
+   589→- Chain.
+   590→- Sprocket.
+   591→- Chain sprocket set.
+   592→- Shock absorber.
+   593→- Clutch plates.
+   594→- Air filter.
+   595→- Oil filter.
+   596→- Spark plug.
+   597→- Engine oil.
+   598→- Tires.
+   599→- Tubes.
+   600→- Bearings.
+   601→- Cables.
+   602→- Bulbs.
+   603→- Battery.
+   604→- Other mechanical parts.
+   605→
+   606→### C. Accessories
+   607→
+   608→Examples:
+   609→
+   610→- Helmet.
+   611→- Riding jacket.
+   612→- Gloves.
+   613→- Boots.
+   614→- Riding pants.
+   615→- Luggage.
+   616→- Phone holder.
+   617→- Protective equipment.
+   618→- Other motorcycle accessories.
+   619→
+   620→All products must be configurable.
+   621→
+   622→---
+   623→
+   624→# 10. Inventory Management Interface
+   625→
+   626→Create a dedicated inventory page.
+   627→
+   628→## Inventory Table
+   629→
+   630→Display:
+   631→
+   632→- Product image.
+   633→- Product name.
+   634→- SKU.
+   635→- Category.
+   636→- Brand.
+   637→- Model compatibility.
+   638→- Quantity in stock.
+   639→- Cost price.
+   640→- Selling price.
+   641→- Discount.
+   642→- Stock value.
+   643→- Status.
+   644→- Actions.
+   645→
+   646→Admin and authorized Service Staff can view cost price.
+   647→
+   648→Sales Staff should not see cost price unless permission is granted.
+   649→
+   650→## Search and Filters
+   651→
+   652→Support:
+   653→
+   654→- Search by product name.
+   655→- Search by SKU.
+   656→- Search by barcode.
+   657→- Category filter.
+   658→- Brand filter.
+   659→- Compatibility filter.
+   660→- Stock status filter.
+   661→- Supplier filter.
+   662→
+   663→## Stock Status
+   664→
+   665→Use statuses:
+   666→
+   667→- In Stock.
+   668→- Low Stock.
+   669→- Out of Stock.
+   670→- Reserved.
+   671→- Discontinued.
+   672→
+   673→Low-stock threshold should be configurable.
+   674→
+   675→## Inventory Actions
+   676→
+   677→- Add Product.
+   678→- Edit Product.
+   679→- View Details.
+   680→- Update Stock.
+   681→- Record Purchase.
+   682→- Stock Adjustment.
+   683→- View Stock History.
+   684→- Archive Product.
+   685→
+   686→Avoid deleting products that have existing sales or service history.
+   687→
+   688→Use archive/deactivate behavior when appropriate.
+   689→
+   690→---
+   691→
+   692→# 11. Add / Edit Inventory Product
+   693→
+   694→Create a detailed product form.
+   695→
+   696→## Basic Information
+   697→
+   698→- Product name.
+   699→- SKU.
+   700→- Barcode.
+   701→- Category.
+   702→- Brand.
+   703→- Product type.
+   704→- Description.
+   705→- Product image.
+   706→- Supplier.
+   707→- Compatible motorcycle brands.
+   708→- Compatible motorcycle models.
+   709→- Product status.
+   710→
+   711→## Pricing
+   712→
+   713→- Cost price.
+   714→- Selling price.
+   715→- Discount percentage.
+   716→- Discount amount.
+   717→- Minimum selling price.
+   718→- Profit margin.
+   719→- Estimated profit.
+   720→
+   721→The system should calculate:
+   722→
+   723→```text
+   724→Profit = Selling Price - Cost Price
+   725→```
+   726→
+   727→For discount calculations:
+   728→
+   729→```text
+   730→Final Selling Price = Selling Price - Discount
+   731→```
+   732→
+   733→Support percentage and fixed-amount discounts where appropriate.
+   734→
+   735→Admin can configure which roles can see profit information.
+   736→
+   737→## Inventory
+   738→
+   739→- Current stock.
+   740→- Minimum stock threshold.
+   741→- Stock location.
+   742→- Shelf or storage location.
+   743→- Initial stock quantity.
+   744→- Stock unit.
+   745→
+   746→## Important
+   747→
+   748→Do not calculate stock changes by simply overwriting quantities.
+   749→
+   750→Use inventory movement records.
+   751→
+   752→Each stock change should have:
+   753→
+   754→- Product.
+   755→- Quantity change.
+   756→- Movement type.
+   757→- Reference.
+   758→- User.
+   759→- Date and time.
+   760→- Reason.
+   761→
+   762→---
+   763→
+   764→# 12. Purchase and Supplier Management
+   765→
+   766→Service Staff and Admin must be able to record purchases from suppliers.
+   767→
+   768→## Supplier Directory
+   769→
+   770→Create a supplier management module.
+   771→
+   772→Supplier fields:
+   773→
+   774→- Supplier name.
+   775→- Company name.
+   776→- Contact person.
+   777→- Phone.
+   778→- Email.
+   779→- Address.
+   780→- Supplier category.
+   781→- Notes.
+   782→- Status.
+   783→
+   784→## Purchase Entry
+   785→
+   786→When CF Motor purchases motorcycles, spare parts, or accessories from a supplier, staff should record the purchase.
+   787→
+   788→Purchase form:
+   789→
+   790→- Supplier.
+   791→- Purchase date.
+   792→- Invoice number.
+   793→- Product.
+   794→- SKU.
+   795→- Quantity purchased.
+   796→- Cost price.
+   797→- Selling price.
+   798→- Discount.
+   799→- Tax, if applicable.
+   800→- Total purchase cost.
+   801→- Payment status.
+   802→- Notes.
+   803→- Invoice attachment.
+   804→
+   805→## Purchase Workflow
+   806→
+   807→1. Staff selects supplier.
+   808→2. Staff selects products or adds new products.
+   809→3. Staff enters quantity.
+   810→4. Staff enters cost price.
+   811→5. Staff enters selling price.
+   812→6. Staff enters relevant discounts.
+   813→7. Staff uploads purchase invoice, if available.
+   814→8. Staff saves purchase.
+   815→9. Stock is updated through inventory movements.
+   816→10. Purchase appears in purchase history.
+   817→
+   818→## Purchase Status
+   819→
+   820→- Draft.
+   821→- Pending.
+   822→- Received.
+   823→- Partially Received.
+   824→- Completed.
+   825→- Cancelled.
+   826→
+   827→Stock should only increase when the relevant inventory is received and confirmed.
+   828→
+   829→Do not add stock twice if a purchase is edited or received again.
+   830→
+   831→---
+   832→
+   833→# 13. Motorcycle Inventory Management
+   834→
+   835→Create a separate motorcycle inventory module.
+   836→
+   837→Motorcycles require more information than spare parts.
+   838→
+   839→## Motorcycle Information
+   840→
+   841→- Brand.
+   842→- Model.
+   843→- Model year.
+   844→- Engine displacement.
+   845→- Color.
+   846→- Variant.
+   847→- Motorcycle image.
+   848→- Description.
+   849→- VIN / chassis number.
+   850→- Engine number.
+   851→- Registration number, if available.
+   852→- Purchase supplier.
+   853→- Purchase date.
+   854→- Cost price.
+   855→- Selling price.
+   856→- Discount.
+   857→- Expected profit.
+   858→- Stock status.
+   859→- Location.
+   860→- Warranty details.
+   861→- Purchase invoice.
+   862→
+   863→## Individual Motorcycle Tracking
+   864→
+   865→Each physical motorcycle must be individually identifiable.
+   866→
+   867→Use:
+   868→
+   869→- Motorcycle ID.
+   870→- VIN / chassis number.
+   871→- Engine number.
+   872→- Model.
+   873→- Color.
+   874→- Inventory status.
+   875→
+   876→Do not treat multiple physical motorcycles as one generic quantity when they have unique chassis and engine numbers.
+   877→
+   878→## Motorcycle Status
+   879→
+   880→- In Transit.
+   881→- In Stock.
+   882→- Reserved.
+   883→- Sold.
+   884→- Delivered.
+   885→- Under Inspection.
+   886→- Unavailable.
+   887→
+   888→## Motorcycle Stock Updates
+   889→
+   890→When a motorcycle is purchased:
+   891→
+   892→- Create its individual inventory record.
+   893→- Record purchase cost.
+   894→- Record supplier.
+   895→- Record chassis number.
+   896→- Record engine number.
+   897→- Set stock status.
+   898→
+   899→When a motorcycle is sold:
+   900→
+   901→- Associate the sale with the exact motorcycle.
+   902→- Record the buyer.
+   903→- Record the payment.
+   904→- Update stock status.
+   905→- Mark the motorcycle as sold.
+   906→- Preserve its complete historical record.
+   907→
+   908→---
+   909→
+   910→# 14. Customer Management
+   911→
+   912→Create a centralized customer directory.
+   913→
+   914→## Customer Information
+   915→
+   916→- Customer ID.
+   917→- Full name.
+   918→- Phone number.
+   919→- Email.
+   920→- Address.
+   921→- Date of birth, optional.
+   922→- Customer type.
+   923→- Notes.
+   924→- Registration date.
+   925→
+   926→For Nepal:
+   927→
+   928→- Support +977 phone numbers.
+   929→- Nepal address formatting.
+   930→- Optional province, district, municipality, and ward fields.
+   931→
+   932→Do not require unnecessary personal information.
+   933→
+   934→## Customer Profile
+   935→
+   936→Each customer profile should include:
+   937→
+   938→### Overview
+   939→
+   940→- Customer details.
+   941→- Contact information.
+   942→- Total purchases.
+   943→- Total service visits.
+   944→- Outstanding payments.
+   945→- Customer since.
+   946→
+   947→### Motorcycle Ownership
+   948→
+   949→Display:
+   950→
+   951→- Motorcycles owned.
+   952→- Brand.
+   953→- Model.
+   954→- Chassis number.
+   955→- Engine number.
+   956→- Registration number.
+   957→- Purchase date.
+   958→- Warranty information.
+   959→
+   960→### Sales History
+   961→
+   962→Display:
+   963→
+   964→- Motorcycle purchases.
+   965→- Spare parts purchases.
+   966→- Accessories purchases.
+   967→- Invoices.
+   968→- Payment history.
+   969→
+   970→### Service History
+   971→
+   972→Display:
+   973→
+   974→- Previous service visits.
+   975→- Job cards.
+   976→- Service dates.
+   977→- Problems reported.
+   978→- Repairs performed.
+   979→- Parts used.
+   980→- Labor charges.
+   981→- Total service cost.
+   982→
+   983→Customer history must be preserved even when a customer purchases a different motorcycle.
+   984→
+   985→---
+   986→
+   987→# 15. Motorcycle and Vehicle History
+   988→
+   989→Create a complete vehicle history system.
+   990→
+   991→Every motorcycle must have a permanent history record.
+   992→
+   993→## Vehicle Profile
+   994→
+   995→Display:
+   996→
+   997→- Motorcycle image.
+   998→- Brand.
+   999→- Model.
+  1000→- Color.
+  1001→- VIN / chassis number.
+  1002→- Engine number.
+  1003→- Registration number.
+  1004→- Current owner.
+  1005→- Purchase date.
+  1006→- Warranty.
+  1007→- Current status.
+  1008→
+  1009→## Vehicle History Timeline
+  1010→
+  1011→Display a chronological timeline containing:
+  1012→
+  1013→- Motorcycle purchase.
+  1014→- Stock arrival.
+  1015→- Customer sale.
+  1016→- Delivery.
+  1017→- Service visits.
+  1018→- Repairs.
+  1019→- Parts replacements.
+  1020→- Warranty claims.
+  1021→- Inspections.
+  1022→- Ownership updates.
+  1023→- Relevant notes.
+  1024→
+  1025→## Service Records
+  1026→
+  1027→Each service record must include:
+  1028→
+  1029→- Service date.
+  1030→- Job card number.
+  1031→- Customer.
+  1032→- Motorcycle.
+  1033→- Odometer reading.
+  1034→- Problems reported.
+  1035→- Diagnosis.
+  1036→- Work performed.
+  1037→- Spare parts used.
+  1038→- Labor.
+  1039→- Service cost.
+  1040→- Technician.
+  1041→- Completion status.
+  1042→
+  1043→## Important
+  1044→
+  1045→Vehicle history must never disappear when the motorcycle is sold or transferred to a different customer.
+  1046→
+  1047→Keep a permanent history associated with the motorcycle's unique chassis/VIN identifier.
+  1048→
+  1049→---
+  1050→
+  1051→# 16. Garage and Workshop Management
+  1052→
+  1053→Create a complete garage management module.
+  1054→
+  1055→The garage module is primarily used by Service Staff.
+  1056→
+  1057→## Service Dashboard
+  1058→
+  1059→Display:
+  1060→
+  1061→- Today's service appointments.
+  1062→- Vehicles waiting.
+  1063→- Jobs in progress.
+  1064→- Completed jobs.
+  1065→- Delayed jobs.
+  1066→- Available mechanics.
+  1067→- Pending spare parts.
+  1068→- Recent service activity.
+  1069→
+  1070→## Service Workflow
+  1071→
+  1072→A typical service workflow:
+  1073→
+  1074→1. Customer arrives.
+  1075→2. Staff searches or creates customer.
+  1076→3. Staff identifies motorcycle.
+  1077→4. Staff records chassis number or vehicle ID.
+  1078→5. Staff records odometer.
+  1079→6. Staff records customer complaints.
+  1080→7. Staff creates job card.
+  1081→8. Technician begins inspection.
+  1082→9. Technician records diagnosis.
+  1083→10. Technician adds required parts.
+  1084→11. Technician records work performed.
+  1085→12. Staff records labor and charges.
+  1086→13. Job card is completed.
+  1087→14. Customer receives invoice.
+  1088→15. Payment is recorded.
+  1089→16. Vehicle history is updated.
+  1090→17. Customer service history is updated.
+  1091→
+  1092→## Service Status
+  1093→
+  1094→- Scheduled.
+  1095→- Checked In.
+  1096→- Waiting.
+  1097→- In Progress.
+  1098→- Waiting for Parts.
+  1099→- Ready for Inspection.
+  1100→- Completed.
+  1101→- Delivered.
+  1102→- Cancelled.
+  1103→
+  1104→Use clear status badges.
+  1105→
+  1106→---
+  1107→
+  1108→# 17. Job Card Management
+  1109→
+  1110→This is a core requirement.
+  1111→
+  1112→Create a dedicated Job Card module.
+  1113→
+  1114→A job card represents the service or repair work performed on a motorcycle.
+  1115→
+  1116→## Job Card Creation
+  1117→
+  1118→When staff creates a job card, capture:
+  1119→
+  1120→### Job Card Information
+  1121→
+  1122→- Job card number.
+  1123→- Date.
+  1124→- Customer name.
+  1125→- Customer phone.
+  1126→- Motorcycle brand.
+  1127→- Motorcycle model.
+  1128→- Motorcycle color.
+  1129→- Registration number.
+  1130→- Chassis number.
+  1131→- Engine number.
+  1132→- Odometer reading.
+  1133→- Service type.
+  1134→- Assigned technician.
+  1135→- Job status.
+  1136→
+  1137→### Customer Complaint
+  1138→
+  1139→Display a field:
+  1140→
+  1141→**Customer Reported Problems**
+  1142→
+  1143→Allow staff to record multiple problems.
+  1144→
+  1145→Examples:
+  1146→
+  1147→- Brake noise.
+  1148→- Engine vibration.
+  1149→- Chain noise.
+  1150→- Starting issue.
+  1151→- Oil leakage.
+  1152→- General servicing.
+  1153→
+  1154→### Diagnosis
+  1155→
+  1156→Field:
+  1157→
+  1158→**Technician Diagnosis**
+  1159→
+  1160→Allow staff to record the actual problem identified.
+  1161→
+  1162→### Work Performed
+  1163→
+  1164→Field:
+  1165→
+  1166→**Work Done / Solutions**
+  1167→
+  1168→Allow multiple repair activities.
+  1169→
+  1170→Examples:
+  1171→
+  1172→- Oil replacement.
+  1173→- Brake adjustment.
+  1174→- Chain adjustment.
+  1175→- Filter replacement.
+  1176→- General servicing.
+  1177→
+  1178→### Spare Parts Used
+  1179→
+  1180→Allow staff to add spare parts from inventory.
+  1181→
+  1182→Each line item should include:
+  1183→
+  1184→- Part name.
+  1185→- SKU.
+  1186→- Quantity.
+  1187→- Cost price, restricted by role.
+  1188→- Selling price.
+  1189→- Discount.
+  1190→- Total.
+  1191→
+  1192→When parts are added to a job card, they should be reserved or deducted according to the configured workshop workflow.
+  1193→
+  1194→Do not deduct stock multiple times.
+  1195→
+  1196→### Labor
+  1197→
+  1198→Record:
+  1199→
+  1200→- Labor description.
+  1201→- Technician.
+  1202→- Labor charge.
+  1203→- Time spent, optional.
+  1204→
+  1205→### Additional Information
+  1206→
+  1207→- Accessories purchased.
+  1208→- Warranty claim.
+  1209→- Service notes.
+  1210→- Internal staff notes.
+  1211→- Customer-visible notes.
+  1212→- Photos or attachments, optional.
+  1213→
+  1214→---
+  1215→
+  1216→# 18. Automatic Daily Job Card Generation
+  1217→
+  1218→The user specifically requires daily job cards to be automatically generated around 10:00 AM.
+  1219→
+  1220→Implement this as a configurable daily job card generation feature.
+  1221→
+  1222→## Daily Generation
+  1223→
+  1224→At the configured time:
+  1225→
+  1226→- Generate daily job card records for eligible scheduled service appointments.
+  1227→- Include the scheduled customer.
+  1228→- Include motorcycle information.
+  1229→- Include chassis number.
+  1230→- Include engine number.
+  1231→- Include customer complaints if provided.
+  1232→- Include planned service details.
+  1233→- Include relevant scheduled parts, if available.
+  1234→
+  1235→## Default Schedule
+  1236→
+  1237→Default:
+  1238→
+  1239→10:00 AM
+  1240→Nepal Time: Asia/Kathmandu
+  1241→
+  1242→The time should be configurable in system settings.
+  1243→
+  1244→## Important Workflow Rules
+  1245→
+  1246→Automatic generation must not create duplicate job cards.
+  1247→
+  1248→Use:
+  1249→
+  1250→- Scheduled appointment ID.
+  1251→- Generation date.
+  1252→- Unique job card identifier.
+  1253→
+  1254→If a job card already exists for that appointment and date, do not generate another.
+  1255→
+  1256→## Job Card Daily View
+  1257→
+  1258→Create a daily workshop view.
+  1259→
+  1260→Staff should be able to:
+  1261→
+  1262→- View today's generated job cards.
+  1263→- Open the card.
+  1264→- Update details.
+  1265→- Assign technicians.
+  1266→- Add parts.
+  1267→- Start work.
+  1268→- Complete work.
+  1269→
+  1270→## Job Card Design
+  1271→
+  1272→The job card should look like a genuine workshop job sheet.
+  1273→
+  1274→Use a clean printable layout.
+  1275→
+  1276→It should be possible to print or export the job card later.
+  1277→
+  1278→Do not design it like a decorative social media poster.
+  1279→
+  1280→It is a professional workshop document.
+  1281→
+  1282→---
+  1283→
+  1284→# 19. Spare Parts and Accessories Sales
+  1285→
+  1286→Create a sales module for selling:
+  1287→
+  1288→- Motorcycles.
+  1289→- Spare parts.
+  1290→- Accessories.
+  1291→
+  1292→## New Sale Interface
+  1293→
+  1294→Create a practical POS-style sales screen.
+  1295→
+  1296→### Step 1: Select Category
+  1297→
+  1298→- Motorcycle.
+  1299→- Spare Parts.
+  1300→- Accessories.
+  1301→
+  1302→### Step 2: Search Product
+  1303→
+  1304→Support:
+  1305→
+  1306→- Product name.
+  1307→- SKU.
+  1308→- Barcode.
+  1309→- Motorcycle model.
+  1310→- Brand.
+  1311→
+  1312→### Step 3: Add to Cart
+  1313→
+  1314→Display:
+  1315→
+  1316→- Product.
+  1317→- Image.
+  1318→- SKU.
+  1319→- Quantity.
+  1320→- Unit price.
+  1321→- Discount.
+  1322→- Total.
+  1323→
+  1324→### Step 4: Customer
+  1325→
+  1326→Select:
+  1327→
+  1328→- Existing customer.
+  1329→- New customer.
+  1330→- Walk-in customer, if permitted.
+  1331→
+  1332→### Step 5: Discount
+  1333→
+  1334→Allow authorized Sales Staff to apply discounts.
+  1335→
+  1336→Discount rules:
+  1337→
+  1338→- Admin sets maximum discount limits.
+  1339→- Sales Staff can discount only within permitted limits.
+  1340→- Larger discounts require Admin approval.
+  1341→- Record who applied the discount.
+  1342→- Record original price and final price.
+  1343→
+  1344→### Step 6: Payment
+  1345→
+  1346→Support payment methods appropriate for Nepal:
+  1347→
+  1348→- Cash.
+  1349→- Bank transfer.
+  1350→- Card, if available.
+  1351→- QR payment / digital wallet, if available.
+  1352→- Partial payment, if permitted.
+  1353→
+  1354→Do not falsely claim integration with payment gateways.
+  1355→
+  1356→For frontend demonstration, payment methods can be recorded manually.
+  1357→
+  1358→### Step 7: Complete Sale
+  1359→
+  1360→After payment is successfully verified:
+  1361→
+  1362→- Generate invoice.
+  1363→- Record payment.
+  1364→- Update inventory.
+  1365→- Record stock movement.
+  1366→- Update customer history.
+  1367→- Update motorcycle status if a motorcycle was sold.
+  1368→- Save transaction history.
+  1369→
+  1370→---
+  1371→
+  1372→# 20. Payment Verification and Stock Deduction
+  1373→
+  1374→This requirement is critical.
+  1375→
+  1376→**Stock must not be deducted simply because a user opens the sales page or adds an item to the cart.**
+  1377→
+  1378→## Correct Workflow
+  1379→
+  1380→1. Staff creates sale.
+  1381→2. Products are added to cart.
+  1382→3. Quantities are validated.
+  1383→4. Payment is recorded.
+  1384→5. Payment is verified or authorized.
+  1385→6. Sale is finalized.
+  1386→7. Stock is deducted.
+  1387→8. Invoice is generated.
+  1388→9. Customer history is updated.
+  1389→
+  1390→For partial payment:
+  1391→
+  1392→- Follow configured business rules.
+  1393→- Do not automatically assume partial payment means the sale is completed.
+  1394→- Support Admin-configured payment and stock deduction policies.
+  1395→
+  1396→## Stock Consistency
+  1397→
+  1398→Prevent:
+  1399→
+  1400→- Negative inventory.
+  1401→- Duplicate stock deduction.
+  1402→- Duplicate invoice creation.
+  1403→- Duplicate payment recording.
+  1404→- Overselling unavailable stock.
+  1405→
+  1406→Use transaction-safe backend behavior when backend integration is implemented.
+  1407→
+  1408→For the frontend prototype, simulate this workflow using centralized state and clear status transitions.
+  1409→
+  1410→---
+  1411→
+  1412→# 21. Discounts and Profit Management
+  1413→
+  1414→Create a controlled discount system.
+  1415→
+  1416→## Admin
+  1417→
+  1418→Admin can:
+  1419→
+  1420→- Configure maximum discount.
+  1421→- Configure discount by category.
+  1422→- Set minimum selling price.
+  1423→- Approve exceptions.
+  1424→- View cost and profit.
+  1425→
+  1426→## Sales Staff
+  1427→
+  1428→Sales Staff can:
+  1429→
+  1430→- Apply discounts within their permission limit.
+  1431→- View the final selling price.
+  1432→- Request approval for additional discounts.
+  1433→
+  1434→Sales Staff should not see profit calculations unless explicitly authorized.
+  1435→
+  1436→## Profit Calculations
+  1437→
+  1438→For a sale:
+  1439→
+  1440→```text
+  1441→Revenue = Final Selling Price × Quantity
+  1442→
+  1443→Cost = Product Cost Price × Quantity
+  1444→
+  1445→Gross Profit = Revenue - Cost
+  1446→```
+  1447→
+  1448→For motorcycle sales, calculate profit based on the individual motorcycle's purchase cost.
+  1449→
+  1450→For job cards, track parts cost and labor revenue separately where applicable.
+  1451→
+  1452→Clearly distinguish:
+  1453→
+  1454→- Revenue.
+  1455→- Gross profit.
+  1456→- Net profit.
+  1457→
+  1458→Do not call gross profit net profit.
+  1459→
+  1460→---
+  1461→
+  1462→# 22. Billing and Invoice Management
+  1463→
+  1464→Create a billing module.
+  1465→
+  1466→## Invoice Details
+  1467→
+  1468→- Invoice number.
+  1469→- Customer.
+  1470→- Products.
+  1471→- Quantity.
+  1472→- Original price.
+  1473→- Discount.
+  1474→- Final price.
+  1475→- Tax, if applicable.
+  1476→- Total.
+  1477→- Payment method.
+  1478→- Payment status.
+  1479→- Date.
+  1480→- Staff member.
+  1481→- Related job card, if applicable.
+  1482→
+  1483→## Invoice Status
+  1484→
+  1485→- Draft.
+  1486→- Unpaid.
+  1487→- Partially Paid.
+  1488→- Paid.
+  1489→- Cancelled.
+  1490→- Refunded, if supported.
+  1491→
+  1492→## Invoice Actions
+  1493→
+  1494→- View.
+  1495→- Print.
+  1496→- Download PDF, if supported.
+  1497→- Record payment.
+  1498→- View payment history.
+  1499→- Cancel, subject to permission.
+  1500→
+  1501→Use a professional invoice layout suitable for CF Motor.
+  1502→
+  1503→Do not fabricate legal tax invoice requirements. Keep tax fields configurable until verified against applicable Nepal requirements.
+  1504→
+  1505→---
+  1506→
+  1507→# 23. Notifications and Alerts
+  1508→
+  1509→Create an internal notification system.
+  1510→
+  1511→Notifications should include:
+  1512→
+  1513→- Low stock.
+  1514→- Out-of-stock product.
+  1515→- New job card.
+  1516→- Job card overdue.
+  1517→- Service completed.
+  1518→- Purchase received.
+  1519→- Payment pending.
+  1520→- Payment verified.
+  1521→- Motorcycle sold.
+  1522→- Discount approval required.
+  1523→
+  1524→## Notification Interface
+  1525→
+  1526→Use:
+  1527→
+  1528→- Notification bell.
+  1529→- Unread count.
+  1530→- Notification dropdown.
+  1531→- Notification history.
+  1532→
+  1533→Users should only receive relevant notifications according to their role.
+  1534→
+  1535→---
+  1536→
+  1537→# 24. Reports and Analytics
+  1538→
+  1539→Create a Reports section for Admin and authorized users.
+  1540→
+  1541→## Inventory Reports
+  1542→
+  1543→- Current stock.
+  1544→- Low stock.
+  1545→- Out-of-stock products.
+  1546→- Inventory valuation.
+  1547→- Stock movement.
+  1548→- Purchase history.
+  1549→- Product profitability.
+  1550→
+  1551→## Sales Reports
+  1552→
+  1553→- Daily sales.
+  1554→- Monthly sales.
+  1555→- Motorcycle sales.
+  1556→- Spare parts sales.
+  1557→- Accessories sales.
+  1558→- Sales by employee.
+  1559→- Sales by category.
+  1560→- Discounts.
+  1561→- Outstanding payments.
+  1562→
+  1563→## Service Reports
+  1564→
+  1565→- Daily job cards.
+  1566→- Monthly service jobs.
+  1567→- Completed services.
+  1568→- Pending services.
+  1569→- Spare parts consumed.
+  1570→- Labor charges.
+  1571→- Service revenue.
+  1572→- Technician activity.
+  1573→
+  1574→## Customer Reports
+  1575→
+  1576→- New customers.
+  1577→- Repeat customers.
+  1578→- Customer purchase history.
+  1579→- Service frequency.
+  1580→
+  1581→Use date filters.
+  1582→
+  1583→Do not show sensitive financial reports to unauthorized roles.
+  1584→
+  1585→---
+  1586→
+  1587→# 25. Search and Global Navigation
+  1588→
+  1589→Create a professional application layout.
+  1590→
+  1591→## Sidebar
+  1592→
+  1593→Use a compact sidebar with:
+  1594→
+  1595→- Dashboard.
+  1596→- Inventory.
+  1597→- Garage / Workshop.
+  1598→- Job Cards.
+  1599→- Customers.
+  1600→- Sales.
+  1601→- Suppliers.
+  1602→- Purchases.
+  1603→- Billing.
+  1604→- Reports.
+  1605→- Settings.
+  1606→
+  1607→Sidebar items should change based on user permissions.
+  1608→
+  1609→## Header
+  1610→
+  1611→Include:
+  1612→
+  1613→- Global search.
+  1614→- Notification bell.
+  1615→- Current user.
+  1616→- Role label.
+  1617→- Profile menu.
+  1618→- Logout.
+  1619→
+  1620→## Global Search
+  1621→
+  1622→Allow searching:
+  1623→
+  1624→- Customers.
+  1625→- Motorcycles.
+  1626→- Chassis numbers.
+  1627→- Engine numbers.
+  1628→- Registration numbers.
+  1629→- Job card numbers.
+  1630→- Products.
+  1631→- SKU.
+  1632→- Invoices.
+  1633→
+  1634→This is particularly important for quickly finding a customer's motorcycle or previous job card.
+  1635→
+  1636→---
+  1637→
+  1638→# 26. UI/UX Details
+  1639→
+  1640→Make the application extremely easy to use.
+  1641→
+  1642→## Forms
+  1643→
+  1644→- Clear labels.
+  1645→- Logical field grouping.
+  1646→- Required field indicators.
+  1647→- Inline validation.
+  1648→- Helpful error messages.
+  1649→- Save and Cancel buttons.
+  1650→- Loading states.
+  1651→- Success messages.
+  1652→- Confirmation for destructive actions.
+  1653→
+  1654→## Tables
+  1655→
+  1656→- Search.
+  1657→- Filter.
+  1658→- Sort.
+  1659→- Pagination.
+  1660→- Clear status badges.
+  1661→- Row actions.
+  1662→- Empty states.
+  1663→- Loading states.
+  1664→
+  1665→## Modals
+  1666→
+  1667→Use modals for:
+  1668→
+  1669→- Quick customer creation.
+  1670→- Quick product creation.
+  1671→- Discount approval.
+  1672→- Stock adjustments.
+  1673→- Payment recording.
+  1674→
+  1675→Use full pages for complex workflows such as:
+  1676→
+  1677→- Job card creation.
+  1678→- Motorcycle registration.
+  1679→- New sale.
+  1680→- Purchase receiving.
+  1681→
+  1682→## Confirmation
+  1683→
+  1684→Before:
+  1685→
+  1686→- Cancelling a sale.
+  1687→- Cancelling a job card.
+  1688→- Adjusting stock.
+  1689→- Deleting or archiving records.
+  1690→
+  1691→Show a clear confirmation dialog.
+  1692→
+  1693→---
+  1694→
+  1695→# 27. Frontend Data Architecture
+  1696→
+  1697→Build a centralized frontend data layer.
+  1698→
+  1699→Do not keep separate hardcoded data in:
+  1700→
+  1701→- Inventory page.
+  1702→- Sales page.
+  1703→- Job cards.
+  1704→- Customer history.
+  1705→- Dashboard.
+  1706→
+  1707→These pages must reference the same data source.
+  1708→
+  1709→## Suggested Entities
+  1710→
+  1711→```ts
+  1712→User
+  1713→Customer
+  1714→Motorcycle
+  1715→MotorcycleVariant
+  1716→VehicleOwnership
+  1717→InventoryProduct
+  1718→InventoryMovement
+  1719→Supplier
+  1720→Purchase
+  1721→PurchaseItem
+  1722→Sale
+  1723→SaleItem
+  1724→Payment
+  1725→Invoice
+  1726→JobCard
+  1727→JobCardPart
+  1728→ServiceRecord
+  1729→Technician
+  1730→Notification
+  1731→```
+  1732→
+  1733→Use existing project models if available.
+  1734→
+  1735→## Data Relationships
+  1736→
+  1737→- A customer can own multiple motorcycles.
+  1738→- A motorcycle has a permanent chassis/VIN identity.
+  1739→- A motorcycle can have many service records.
+  1740→- A motorcycle can have multiple ownership records over time.
+  1741→- A customer can have multiple job cards.
+  1742→- A job card belongs to a customer and motorcycle.
+  1743→- A job card can consume multiple spare parts.
+  1744→- A product can have multiple stock movements.
+  1745→- A supplier can have multiple purchases.
+  1746→- A sale can contain multiple products.
+  1747→- A sale can have one or more payments, depending on payment rules.
+  1748→
+  1749→---
+  1750→
+  1751→# 28. Important Frontend Prototype Requirements
+  1752→
+  1753→Because this is being built in Lovable, create a functional frontend prototype.
+  1754→
+  1755→Do not leave the application as static screens.
+  1756→
+  1757→Implement:
+  1758→
+  1759→- Login simulation.
+  1760→- Role-based dashboard navigation.
+  1761→- Search and filtering.
+  1762→- Add/edit forms.
+  1763→- Product selection.
+  1764→- Stock receiving.
+  1765→- Job card creation.
+  1766→- Job card status updates.
+  1767→- Customer creation.
+  1768→- New sales.
+  1769→- Cart behavior.
+  1770→- Discount calculations.
+  1771→- Payment recording.
+  1772→- Stock deduction simulation.
+  1773→- Invoice preview.
+  1774→- Notifications.
+  1775→- Dashboard updates.
+  1776→
+  1777→Use centralized mock data and state management.
+  1778→
+  1779→Persist prototype changes using the appropriate supported frontend storage or backend integration.
+  1780→
+  1781→However:
+  1782→
+  1783→- Clearly separate mock data from production API services.
+  1784→- Do not pretend mock payment verification is real payment verification.
+  1785→- Do not claim frontend-only permissions provide production security.
+  1786→- Do not create fake successful external payment transactions.
+  1787→
+  1788→The system should be ready for future backend integration.
+  1789→
+  1790→---
+  1791→
+  1792→# 29. Suggested Pages
+  1793→
+  1794→Create these pages:
+  1795→
+  1796→1. Login.
+  1797→2. Admin Dashboard.
+  1798→3. Service Dashboard.
+  1799→4. Sales Dashboard.
+  1800→5. Inventory Overview.
+  1801→6. Motorcycle Inventory.
+  1802→7. Spare Parts Inventory.
+  1803→8. Accessories Inventory.
+  1804→9. Product Details.
+  1805→10. Add/Edit Product.
+  1806→11. Purchase Management.
+  1807→12. Supplier Directory.
+  1808→13. Customer Directory.
+  1809→14. Customer Details.
+  1810→15. Motorcycle Details.
+  1811→16. Vehicle Service History.
+  1812→17. Workshop Dashboard.
+  1813→18. Job Card List.
+  1814→19. Create Job Card.
+  1815→20. Job Card Details.
+  1816→21. New Sale / POS.
+  1817→22. Sales History.
+  1818→23. Invoice Details.
+  1819→24. Payment Management.
+  1820→25. Reports.
+  1821→26. Notifications.
+  1822→27. User Management.
+  1823→28. Settings.
+  1824→
+  1825→Do not overwhelm the sidebar by displaying every page separately if better grouping is possible.
+  1826→
+  1827→---
+  1828→
+  1829→# 30. Implementation Workflow
+  1830→
+  1831→Follow this process:
+  1832→
+  1833→### Step 1: Inspect the Existing Project
+  1834→
+  1835→- Review the existing code.
+  1836→- Identify current pages.
+  1837→- Identify reusable components.
+  1838→- Understand the current data structure.
+  1839→- Preserve existing working functionality.
+  1840→
+  1841→### Step 2: Build the Application Foundation
+  1842→
+  1843→- Shared login.
+  1844→- Role-based navigation.
+  1845→- Layout.
+  1846→- Sidebar.
+  1847→- Header.
+  1848→- UI components.
+  1849→- Centralized mock data.
+  1850→
+  1851→### Step 3: Build Inventory
+  1852→
+  1853→- Product list.
+  1854→- Motorcycle inventory.
+  1855→- Spare parts.
+  1856→- Accessories.
+  1857→- Purchase receiving.
+  1858→- Stock movement.
+  1859→
+  1860→### Step 4: Build Garage and Job Cards
+  1861→
+  1862→- Customer lookup.
+  1863→- Motorcycle lookup.
+  1864→- Job card creation.
+  1865→- Service workflow.
+  1866→- Vehicle history.
+  1867→- Daily job card view.
+  1868→
+  1869→### Step 5: Build Sales
+  1870→
+  1871→- POS.
+  1872→- Cart.
+  1873→- Discount system.
+  1874→- Payment recording.
+  1875→- Invoice.
+  1876→- Stock deduction.
+  1877→
+  1878→### Step 6: Build Admin
+  1879→
+  1880→- Staff management.
+  1881→- Reports.
+  1882→- Permissions.
+  1883→- Dashboard.
+  1884→- System settings.
+  1885→
+  1886→### Step 7: Refine the UI
+  1887→
+  1888→- Check all pages.
+  1889→- Improve consistency.
+  1890→- Remove unnecessary components.
+  1891→- Make forms easier to use.
+  1892→- Improve responsive layouts.
+  1893→- Test realistic workflows.
+  1894→
+  1895→Do not stop after generating the initial dashboard.
+  1896→
+  1897→---
+  1898→
+  1899→# 31. Final Acceptance Criteria
+  1900→
+  1901→The project is complete only when the following workflows work in the frontend:
+  1902→
+  1903→### Authentication
+  1904→
+  1905→- Admin, Service Staff, and Sales Staff use the same login.
+  1906→- Users see the correct dashboard based on their role.
+  1907→- Unauthorized actions are hidden or disabled.
+  1908→
+  1909→### Inventory
+  1910→
+  1911→- Staff can add spare parts.
+  1912→- Staff can add accessories.
+  1913→- Staff can record purchases.
+  1914→- Stock increases when received purchases are confirmed.
+  1915→- Stock movements are recorded.
+  1916→- Low-stock warnings appear.
+  1917→- Admin can manage motorcycle inventory.
+  1918→
+  1919→### Garage
+  1920→
+  1921→- Staff can find customers.
+  1922→- Staff can identify motorcycles using chassis or registration number.
+  1923→- Staff can create job cards.
+  1924→- Staff can add reported problems.
+  1925→- Staff can record diagnosis.
+  1926→- Staff can record work performed.
+  1927→- Staff can add spare parts.
+  1928→- Staff can update service status.
+  1929→- Service history updates correctly.
+  1930→- Customer history updates correctly.
+  1931→
+  1932→### Automatic Job Cards
+  1933→
+  1934→- Daily job cards can be generated at the configured time.
+  1935→- Default generation time is 10:00 AM Nepal time.
+  1936→- Duplicate job cards are prevented.
+  1937→- Staff can edit and complete generated job cards.
+  1938→
+  1939→### Sales
+  1940→
+  1941→- Sales Staff can sell motorcycles.
+  1942→- Sales Staff can sell spare parts.
+  1943→- Sales Staff can sell accessories.
+  1944→- Authorized discounts work.
+  1945→- Payment recording works.
+  1946→- Stock deduction occurs only at the configured sale completion point.
+  1947→- Invoices are generated.
+  1948→- Customer history updates.
+  1949→
+  1950→### Admin
+  1951→
+  1952→- Admin can access all modules.
+  1953→- Admin can manage staff.
+  1954→- Admin can manage permissions.
+  1955→- Admin can view costs and profits.
+  1956→- Admin can override permitted operations.
+  1957→- Admin can access all inventory, garage, and sales data.
+  1958→
+  1959→### UI
+  1960→
+  1961→- The interface looks professional and realistic.
+  1962→- It is simple and easy for staff to use.
+  1963→- It does not resemble a generic AI dashboard.
+  1964→- No AI-generated images are used.
+  1965→- Navigation works.
+  1966→- Forms work.
+  1967→- Tables work.
+  1968→- Search works.
+  1969→- Mobile and desktop layouts are usable.
+  1970→
+  1971→---
+  1972→
+  1973→# FINAL INSTRUCTION
+  1974→
+  1975→Build this as a genuine, practical, professional dealership management application.
+  1976→
+  1977→Prioritize **correct business workflows, usability, inventory accuracy, job card management, customer history, role-based access, and staff efficiency**.
+  1978→
+  1979→Do not focus only on visual appearance.
+  1980→
+  1981→The system must feel like software that a real motorcycle showroom and garage could use every day.
+  1982→
+  1983→Start by inspecting the existing project, then implement the complete application in a structured way.
+  1984→
+  1985→Do not stop at a plan, wireframe, or static dashboard. Build the actual interactive frontend and verify the main workflows.
+  1986→

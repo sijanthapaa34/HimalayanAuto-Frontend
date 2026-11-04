@@ -1,0 +1,386 @@
+"use client";
+
+// Motorcycle profile — specs, role-gated pricing, ownership & service history, timeline.
+
+import { useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import { useNav, useAuth } from "@/lib/store";
+import { canViewCost } from "@/lib/permissions";
+import { formatNPR, formatDate, formatDateTime, humanize } from "@/lib/format";
+import type { Motorcycle, VehicleOwnership, JobCard, SaleItem } from "@/lib/types";
+import { MOTORCYCLE_STATUSES } from "@/lib/types";
+import { PageHeader } from "@/components/shared/page-header";
+import { StatusBadge } from "@/components/shared/status-badge";
+import { EmptyState } from "@/components/shared/empty-state";
+import { ImagePlaceholder } from "@/components/shared/image-placeholder";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Pencil, Wrench } from "lucide-react";
+import { toast } from "sonner";
+import { MotorcycleFormDialog } from "./motorcycle-form";
+
+interface MotorcycleDetailData {
+  motorcycle: Motorcycle;
+  ownerships: (VehicleOwnership & { customer: { id: string; name: string; phone: string } })[];
+  jobCards: (JobCard & { customer: { id: string; name: string } | null })[];
+  saleItems: (SaleItem & { sale: { id: string; number: string; date: string; status: string; paymentStatus: string } })[];
+}
+
+interface TimelineEvent {
+  date: string;
+  label: string;
+  detail: string;
+  tone: "created" | "stock" | "sale" | "service" | "owner";
+}
+
+const DOT: Record<TimelineEvent["tone"], string> = {
+  created: "bg-slate-400",
+  stock: "bg-orange-500",
+  sale: "bg-emerald-600",
+  service: "bg-slate-800",
+  owner: "bg-amber-500",
+};
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <p className="text-[11px] text-muted-foreground">{label}</p>
+      <p className="text-xs font-medium text-slate-800 mt-0.5 break-words">{children}</p>
+    </div>
+  );
+}
+
+export function MotorcycleDetailsView({ params }: { params: Record<string, string> }) {
+  const navigate = useNav((s) => s.navigate);
+  const user = useAuth((s) => s.user);
+  const seeCost = canViewCost(user);
+  const qc = useQueryClient();
+  const [editOpen, setEditOpen] = useState(false);
+
+  const { data, isLoading } = useQuery({
+    queryKey: ["motorcycle", params.id],
+    queryFn: () => api.get<MotorcycleDetailData>(`/api/motorcycle-details?id=${params.id}`),
+    enabled: !!params.id,
+  });
+
+  const m = data?.motorcycle;
+
+  const timeline = useMemo<TimelineEvent[]>(() => {
+    if (!data) return [];
+    const ev: TimelineEvent[] = [];
+    ev.push({
+      date: data.motorcycle.createdAt,
+      label: "Added to system",
+      detail: `Initial status: ${humanize(data.motorcycle.status)}`,
+      tone: "created",
+    });
+    if (data.motorcycle.purchaseDate) {
+      ev.push({
+        date: data.motorcycle.purchaseDate,
+        label: "Purchased / received",
+        detail: data.motorcycle.supplier?.name ? `From ${data.motorcycle.supplier.name}` : "Stock intake",
+        tone: "stock",
+      });
+    }
+    for (const si of data.saleItems) {
+      ev.push({
+        date: si.sale.date,
+        label: `Sold — ${si.sale.number}`,
+        detail: `${humanize(si.sale.status)} · ${humanize(si.sale.paymentStatus)}`,
+        tone: "sale",
+      });
+    }
+    for (const j of data.jobCards) {
+      ev.push({
+        date: j.date,
+        label: `Service ${j.number}`,
+        detail: `${humanize(j.serviceType)} · ${humanize(j.status)}`,
+        tone: "service",
+      });
+    }
+    for (const o of data.ownerships) {
+      ev.push({
+        date: o.startDate,
+        label: `Ownership — ${o.customer?.name ?? "Customer"}`,
+        detail: o.regNumber ? `Registered as ${o.regNumber}` : "Ownership started",
+        tone: "owner",
+      });
+      if (o.endDate) {
+        ev.push({
+          date: o.endDate,
+          label: `Ownership ended — ${o.customer?.name ?? "Customer"}`,
+          detail: "Transferred / resold",
+          tone: "owner",
+        });
+      }
+    }
+    return ev.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+  }, [data]);
+
+  async function changeStatus(status: string) {
+    if (!m || status === m.status) return;
+    try {
+      await api.patch(`/api/motorcycle-details?id=${m.id}`, { status });
+      toast.success(`Status updated to ${humanize(status)}`);
+      qc.invalidateQueries({ queryKey: ["motorcycle", params.id] });
+      qc.invalidateQueries({ queryKey: ["motorcycles"] });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to update status");
+    }
+  }
+
+  if (isLoading) {
+    return <div className="p-6 text-sm text-muted-foreground">Loading motorcycle...</div>;
+  }
+  if (!m) {
+    return (
+      <EmptyState
+        title="Motorcycle not found"
+        description="The requested unit does not exist."
+        action={
+          <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => navigate("motorcycles")}>
+            Back to motorcycles
+          </Button>
+        }
+      />
+    );
+  }
+
+  const finalPrice = m.sellingPrice - (m.discount || 0);
+  const expectedProfit = finalPrice - m.costPrice;
+  const currentOwner = data?.ownerships.find((o) => !o.endDate);
+
+  return (
+    <div>
+      <PageHeader
+        title={`${m.brand} ${m.model} ${m.year}`}
+        description={`${m.color}${m.variant ? ` · ${m.variant}` : ""} · VIN ${m.vin}`}
+        onBack={() => navigate("motorcycles")}
+        actions={
+          <>
+            <Select value={m.status} onValueChange={changeStatus}>
+              <SelectTrigger className="h-8 w-44 text-xs" aria-label="Change status">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {MOTORCYCLE_STATUSES.map((s) => (
+                  <SelectItem key={s} value={s} className="text-xs">{humanize(s)}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {(user?.role === "ADMIN" || user?.role === "SERVICE") && (
+              <Button size="sm" className="h-8 text-xs" onClick={() => setEditOpen(true)}>
+                <Pencil className="h-3.5 w-3.5 mr-1.5" /> Edit
+              </Button>
+            )}
+          </>
+        }
+      />
+
+      {/* Identity strip */}
+      <Card className="border shadow-none mb-4">
+        <CardContent className="p-4 flex flex-col sm:flex-row gap-4">
+          <ImagePlaceholder kind="motorcycle" className="h-24 w-36 shrink-0" label="No photo yet" />
+          <div className="flex-1 grid grid-cols-2 sm:grid-cols-4 gap-3 content-start text-xs">
+            <Field label="Status"><StatusBadge value={m.status} /></Field>
+            <Field label="Engine No."><span className="font-mono">{m.engineNumber}</span></Field>
+            <Field label="Reg. No.">{m.regNumber ?? "Not registered"}</Field>
+            <Field label="Location">{m.location ?? "—"}</Field>
+            {seeCost && (
+              <Field label="Expected sale price">
+                <span className="font-semibold">{formatNPR(finalPrice)}</span>
+                {(m.discount || 0) > 0 && (
+                  <span className="ml-1.5 text-[11px] text-muted-foreground line-through">{formatNPR(m.sellingPrice)}</span>
+                )}
+              </Field>
+            )}
+            {!seeCost && <Field label="Selling price"><span className="font-semibold">{formatNPR(finalPrice)}</span></Field>}
+            <Field label="Current owner">{currentOwner ? currentOwner.customer?.name ?? "—" : "Showroom stock"}</Field>
+            <Field label="Added on">{formatDate(m.createdAt)}</Field>
+          </div>
+        </CardContent>
+      </Card>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-4">
+        {/* Specifications */}
+        <Card className="border shadow-none">
+          <CardHeader className="pb-2"><CardTitle className="text-sm">Specifications</CardTitle></CardHeader>
+          <CardContent className="grid grid-cols-2 gap-x-4 gap-y-3 text-xs">
+            <Field label="VIN / Chassis"><span className="font-mono">{m.vin}</span></Field>
+            <Field label="Engine number"><span className="font-mono">{m.engineNumber}</span></Field>
+            <Field label="Color">{m.color}</Field>
+            <Field label="Engine (cc)">{m.displacement ?? "—"}</Field>
+            <Field label="Variant">{m.variant ?? "—"}</Field>
+            <Field label="Warranty">{m.warranty ?? "—"}</Field>
+            <Field label="Supplier">{m.supplier?.name ?? "—"}</Field>
+            <Field label="Purchase date">{formatDate(m.purchaseDate)}</Field>
+            <Field label="Showroom location">{m.location ?? "—"}</Field>
+            <Field label="Sold date">{formatDate(m.soldDate)}</Field>
+            {m.description && <div className="col-span-2 rounded bg-slate-50 border p-2 text-slate-700">{m.description}</div>}
+          </CardContent>
+        </Card>
+
+        {/* Pricing (role-gated) */}
+        <Card className="border shadow-none">
+          <CardHeader className="pb-2"><CardTitle className="text-sm">Pricing</CardTitle></CardHeader>
+          <CardContent className="space-y-3 text-xs">
+            <div className="flex items-baseline justify-between">
+              <span className="text-muted-foreground">Expected sale price</span>
+              <span className="text-lg font-semibold text-slate-900">{formatNPR(finalPrice)}</span>
+            </div>
+            {(m.discount || 0) > 0 && (
+              <p className="text-[11px] text-muted-foreground">
+                List <span className="line-through">{formatNPR(m.sellingPrice)}</span> · Discount {formatNPR(m.discount)}
+              </p>
+            )}
+            <Separator />
+            <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+              {seeCost && <Field label="Cost price">{formatNPR(m.costPrice)}</Field>}
+              {seeCost && (
+                <Field label="Expected profit">
+                  <span className={expectedProfit >= 0 ? "text-emerald-700" : "text-red-600"}>
+                    {formatNPR(expectedProfit)}
+                  </span>
+                </Field>
+              )}
+              {seeCost && (
+                <Field label="Margin">
+                  {finalPrice > 0 ? `${((expectedProfit / finalPrice) * 100).toFixed(1)}%` : "—"}
+                </Field>
+              )}
+            </div>
+            {!seeCost && (
+              <p className="text-[11px] text-muted-foreground">Cost and profit figures are hidden for your role.</p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-4">
+        {/* Ownership history */}
+        <Card className="border shadow-none">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm">Ownership History</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {(data?.ownerships ?? []).length === 0 ? (
+              <p className="text-xs text-muted-foreground py-3 text-center">Still showroom stock — no owner yet.</p>
+            ) : (
+              <div className="space-y-2">
+                {(data?.ownerships ?? []).map((o) => {
+                  const current = !o.endDate;
+                  return (
+                    <button
+                      key={o.id}
+                      type="button"
+                      className={
+                        "w-full flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-xs " +
+                        (current ? "border-orange-300 bg-orange-50/60" : "bg-white hover:bg-slate-50")
+                      }
+                      onClick={() => o.customer && navigate("customer-details", { id: o.customer.id })}
+                    >
+                      <div className="min-w-0">
+                        <p className="font-medium text-slate-800 flex items-center gap-2">
+                          {o.customer?.name ?? "—"}
+                          {current && (
+                            <Badge variant="outline" className="text-[10px] border-orange-300 text-orange-700 bg-white">Current owner</Badge>
+                          )}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">
+                          {formatDate(o.startDate)} → {o.endDate ? formatDate(o.endDate) : "present"}
+                          {o.regNumber ? ` · Reg ${o.regNumber}` : ""}
+                        </p>
+                      </div>
+                      {o.customer?.phone && <span className="font-mono text-[11px] text-muted-foreground shrink-0">{o.customer.phone}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Service history */}
+        <Card className="border shadow-none">
+          <CardHeader className="pb-2"><CardTitle className="text-sm">Service History</CardTitle></CardHeader>
+          <CardContent>
+            {(data?.jobCards ?? []).length === 0 ? (
+              <p className="text-xs text-muted-foreground py-3 text-center">No service visits recorded for this bike.</p>
+            ) : (
+              <div className="max-h-60 overflow-y-auto rounded-md border bg-white">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="bg-slate-50/80">
+                      <TableHead className="text-xs">Job Card</TableHead>
+                      <TableHead className="text-xs">Date</TableHead>
+                      <TableHead className="text-xs">Type</TableHead>
+                      <TableHead className="text-xs">Status</TableHead>
+                      <TableHead className="text-xs text-right">Total</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {(data?.jobCards ?? []).map((j) => (
+                      <TableRow key={j.id} className="cursor-pointer" onClick={() => navigate("jobcard-details", { id: j.id })}>
+                        <TableCell className="text-xs font-medium">{j.number}</TableCell>
+                        <TableCell className="text-xs whitespace-nowrap">{formatDate(j.date)}</TableCell>
+                        <TableCell className="text-xs">{humanize(j.serviceType)}</TableCell>
+                        <TableCell><StatusBadge value={j.status} /></TableCell>
+                        <TableCell className="text-xs text-right font-medium">{formatNPR(j.total)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Timeline */}
+      <Card className="border shadow-none">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm flex items-center gap-1.5">
+            <Wrench className="h-3.5 w-3.5 text-muted-foreground" /> Unit Timeline
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {timeline.length === 0 ? (
+            <p className="text-xs text-muted-foreground py-3 text-center">No events yet.</p>
+          ) : (
+            <div className="relative ml-2 border-l border-slate-200 space-y-4 pl-5 py-1">
+              {timeline.map((ev, i) => (
+                <div key={i} className="relative">
+                  <span className={"absolute -left-[26.5px] top-1 h-2.5 w-2.5 rounded-full border-2 border-white " + DOT[ev.tone]} />
+                  <p className="text-xs font-medium text-slate-800">{ev.label}</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {formatDateTime(ev.date)}{ev.detail ? ` · ${ev.detail}` : ""}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <MotorcycleFormDialog open={editOpen} motorcycle={m} onOpenChange={setEditOpen} />
+    </div>
+  );
+}

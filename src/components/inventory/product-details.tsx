@@ -1,0 +1,314 @@
+"use client";
+
+// Product detail — overview, pricing (role-gated), stock config and movement history.
+
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import { useNav, useAuth } from "@/lib/store";
+import { can, canViewCost } from "@/lib/permissions";
+import { formatNPR, formatDate, formatDateTime, productFinalPrice, stockStatus, humanize } from "@/lib/format";
+import type { Product, InventoryMovement } from "@/lib/types";
+import { PageHeader } from "@/components/shared/page-header";
+import { StatusBadge } from "@/components/shared/status-badge";
+import { EmptyState } from "@/components/shared/empty-state";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { ArrowDownToLine, ArrowUpFromLine, Package, Pencil, ScanLine, Archive } from "lucide-react";
+import { toast } from "sonner";
+import { ProductFormDialog } from "./product-form";
+import { StockAdjustDialog } from "./movements-view";
+
+interface ProductDetailData {
+  product: Product;
+  movements: InventoryMovement[];
+}
+
+function parseJsonArray(s: string | null | undefined): string[] {
+  try {
+    const v = JSON.parse(s || "[]");
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <p className="text-[11px] text-muted-foreground">{label}</p>
+      <p className="text-xs font-medium text-slate-800 mt-0.5">{children}</p>
+    </div>
+  );
+}
+
+export function ProductDetailsView({ params }: { params: Record<string, string> }) {
+  const navigate = useNav((s) => s.navigate);
+  const user = useAuth((s) => s.user);
+  const seeCost = canViewCost(user);
+  const qc = useQueryClient();
+
+  const [editOpen, setEditOpen] = useState(false);
+  const [adjustOpen, setAdjustOpen] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [archiving, setArchiving] = useState(false);
+
+  const { data, isLoading } = useQuery({
+    queryKey: ["product", params.id],
+    queryFn: () => api.get<ProductDetailData>(`/api/product-details?id=${params.id}`),
+    enabled: !!params.id,
+  });
+
+  const p = data?.product;
+
+  if (isLoading) {
+    return <div className="p-6 text-sm text-muted-foreground">Loading product...</div>;
+  }
+  if (!p) {
+    return (
+      <EmptyState
+        icon={Package}
+        title="Product not found"
+        description="The requested product does not exist or was removed."
+        action={
+          <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => navigate("inventory")}>
+            Back to inventory
+          </Button>
+        }
+      />
+    );
+  }
+
+  const finalPrice = productFinalPrice(p);
+  const profit = finalPrice - p.costPrice;
+  const margin = finalPrice > 0 ? (profit / finalPrice) * 100 : 0;
+  const compatibleBrands = parseJsonArray(p.compatibleBrands);
+  const compatibleModels = parseJsonArray(p.compatibleModels);
+
+  async function archive() {
+    if (!p) return;
+    setArchiving(true);
+    try {
+      await api.del(`/api/product-details?id=${p.id}`);
+      toast.success("Product archived");
+      setArchiveOpen(false);
+      qc.invalidateQueries({ queryKey: ["products"] });
+      qc.invalidateQueries({ queryKey: ["product", p.id] });
+      navigate("inventory");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to archive");
+    } finally {
+      setArchiving(false);
+    }
+  }
+
+  return (
+    <div>
+      <PageHeader
+        title={p.name}
+        description={`${humanize(p.category)} · SKU ${p.sku}${p.brand ? ` · ${p.brand}` : ""}`}
+        onBack={() => navigate("inventory")}
+        actions={
+          <>
+            {can(user, "adjust_stock") && (
+              <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => setAdjustOpen(true)}>
+                <ScanLine className="h-3.5 w-3.5 mr-1.5" /> Adjust Stock
+              </Button>
+            )}
+            {(user?.role === "ADMIN" || user?.role === "SERVICE") && (
+              <Button size="sm" className="h-8 text-xs" onClick={() => setEditOpen(true)}>
+                <Pencil className="h-3.5 w-3.5 mr-1.5" /> Edit
+              </Button>
+            )}
+            {user?.role === "ADMIN" && p.status !== "ARCHIVED" && (
+              <Button variant="outline" size="sm" className="h-8 text-xs text-red-600 hover:text-red-700" onClick={() => setArchiveOpen(true)}>
+                <Archive className="h-3.5 w-3.5 mr-1.5" /> Archive
+              </Button>
+            )}
+          </>
+        }
+      />
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 mb-4">
+        {/* Overview */}
+        <Card className="border shadow-none">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm">Overview</CardTitle>
+          </CardHeader>
+          <CardContent className="grid grid-cols-2 gap-x-4 gap-y-3 text-xs">
+            <Field label="Category">{humanize(p.category)}</Field>
+            <Field label="Sub-category">{p.subCategory ?? "—"}</Field>
+            <Field label="Brand">{p.brand ?? "—"}</Field>
+            <Field label="Unit">{p.unit}</Field>
+            <Field label="Barcode"><span className="font-mono">{p.barcode ?? "—"}</span></Field>
+            <Field label="Supplier">{p.supplier?.name ?? "—"}</Field>
+            <Field label="Status"><StatusBadge value={p.status} /></Field>
+            <Field label="Created">{formatDate(p.createdAt)}</Field>
+            <div className="col-span-2">
+              <p className="text-[11px] text-muted-foreground">Compatible brands</p>
+              <div className="flex flex-wrap gap-1 mt-1">
+                {compatibleBrands.length === 0 && <span className="text-xs">—</span>}
+                {compatibleBrands.map((b) => (
+                  <Badge key={b} variant="outline" className="text-[11px] font-normal">{b}</Badge>
+                ))}
+              </div>
+            </div>
+            {compatibleModels.length > 0 && (
+              <div className="col-span-2">
+                <p className="text-[11px] text-muted-foreground">Compatible models</p>
+                <div className="flex flex-wrap gap-1 mt-1">
+                  {compatibleModels.map((m) => (
+                    <Badge key={m} variant="outline" className="text-[11px] font-normal">{m}</Badge>
+                  ))}
+                </div>
+              </div>
+            )}
+            {p.description && (
+              <div className="col-span-2 rounded bg-slate-50 border p-2 text-slate-700">{p.description}</div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Pricing */}
+        <Card className="border shadow-none">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm">Pricing</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 text-xs">
+            <div className="flex items-baseline justify-between">
+              <span className="text-muted-foreground">Final selling price</span>
+              <span className="text-lg font-semibold text-slate-900">{formatNPR(finalPrice)}</span>
+            </div>
+            {(p.discountType !== "NONE" && p.discountValue > 0) && (
+              <p className="text-[11px] text-muted-foreground">
+                {p.sellingPrice > 0 && (
+                  <>
+                    List <span className="line-through">{formatNPR(p.sellingPrice)}</span> ·{" "}
+                    {p.discountType === "PERCENT" ? `${p.discountValue}% off` : `${formatNPR(p.discountValue)} off`}
+                  </>
+                )}
+              </p>
+            )}
+            <Separator />
+            <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+              {seeCost && <Field label="Cost price">{formatNPR(p.costPrice)}</Field>}
+              <Field label="Min selling price">{p.minSellingPrice != null ? formatNPR(p.minSellingPrice) : "—"}</Field>
+              {seeCost && <Field label="Profit / unit">
+                <span className={profit >= 0 ? "text-emerald-700" : "text-red-600"}>{formatNPR(profit)}</span>
+              </Field>}
+              {seeCost && <Field label="Margin">{margin.toFixed(1)}%</Field>}
+            </div>
+            {!seeCost && (
+              <p className="text-[11px] text-muted-foreground">Cost and profit figures are hidden for your role.</p>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Stock */}
+        <Card className="border shadow-none">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center justify-between">
+              Stock
+              <StatusBadge value={stockStatus(p)} />
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 text-xs">
+            <div className="flex items-baseline justify-between">
+              <span className="text-muted-foreground">Current stock</span>
+              <span className="text-lg font-semibold text-slate-900 tabular-nums">
+                {p.stock} <span className="text-xs font-normal text-muted-foreground">{p.unit}</span>
+              </span>
+            </div>
+            <Separator />
+            <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+              <Field label="Min stock (alert)">{p.minStock} {p.unit}</Field>
+              <Field label="Shelf location">{p.location ?? "—"}</Field>
+              {seeCost && <Field label="Stock value (cost)">{formatNPR(p.stock * p.costPrice)}</Field>}
+              {seeCost && <Field label="Retail value">{formatNPR(p.stock * finalPrice)}</Field>}
+            </div>
+            {can(user, "adjust_stock") && (
+              <Button variant="outline" size="sm" className="h-8 text-xs w-full" onClick={() => setAdjustOpen(true)}>
+                <ScanLine className="h-3.5 w-3.5 mr-1.5" /> Adjust stock
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Stock history */}
+      <Card className="border shadow-none">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm">Stock History</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {data && data.movements.length === 0 ? (
+            <p className="text-xs text-muted-foreground py-4 text-center">No stock movements recorded yet.</p>
+          ) : (
+            <div className="max-h-96 overflow-y-auto rounded-md border bg-white">
+              <Table>
+                <TableHeader>
+                  <TableRow className="bg-slate-50/80">
+                    <TableHead className="text-xs">Date</TableHead>
+                    <TableHead className="text-xs">Type</TableHead>
+                    <TableHead className="text-xs text-right">Qty</TableHead>
+                    <TableHead className="text-xs">Reference</TableHead>
+                    <TableHead className="text-xs">User</TableHead>
+                    <TableHead className="text-xs">Reason</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {(data?.movements ?? []).map((m) => (
+                    <TableRow key={m.id}>
+                      <TableCell className="text-xs whitespace-nowrap">{formatDateTime(m.createdAt)}</TableCell>
+                      <TableCell>
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium">
+                          {m.quantity > 0 ? (
+                            <ArrowDownToLine className="h-3 w-3 text-emerald-600" />
+                          ) : (
+                            <ArrowUpFromLine className="h-3 w-3 text-red-600" />
+                          )}
+                          {humanize(m.type)}
+                        </span>
+                      </TableCell>
+                      <TableCell className={"text-xs text-right font-semibold tabular-nums " + (m.quantity > 0 ? "text-emerald-600" : "text-red-600")}>
+                        {m.quantity > 0 ? "+" : ""}
+                        {m.quantity}
+                      </TableCell>
+                      <TableCell className="font-mono text-xs">{m.reference ?? "—"}</TableCell>
+                      <TableCell className="text-xs">{m.userName ?? "—"}</TableCell>
+                      <TableCell className="text-xs text-muted-foreground">{m.reason ?? "—"}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <ProductFormDialog open={editOpen} product={p} onOpenChange={setEditOpen} />
+      <StockAdjustDialog open={adjustOpen} product={p} onOpenChange={(o) => { setAdjustOpen(o); if (!o) qc.invalidateQueries({ queryKey: ["product", params.id] }); }} />
+      <ConfirmDialog
+        open={archiveOpen}
+        onOpenChange={setArchiveOpen}
+        title="Archive this product?"
+        description={`"${p.name}" will be hidden from active inventory and POS. History is kept.`}
+        confirmLabel="Archive"
+        destructive
+        loading={archiving}
+        onConfirm={archive}
+      />
+    </div>
+  );
+}

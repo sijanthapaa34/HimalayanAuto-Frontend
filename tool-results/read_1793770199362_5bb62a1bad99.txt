@@ -1,0 +1,940 @@
+     1→"use client";
+     2→
+     3→// ADMIN MODULE — role-aware dashboards (ADMIN / SERVICE / SALES)
+     4→import { useMemo } from "react";
+     5→import { useQuery } from "@tanstack/react-query";
+     6→import {
+     7→  ResponsiveContainer,
+     8→  BarChart,
+     9→  Bar,
+    10→  XAxis,
+    11→  YAxis,
+    12→  Tooltip,
+    13→  CartesianGrid,
+    14→  PieChart,
+    15→  Pie,
+    16→  Cell,
+    17→  LineChart,
+    18→  Line,
+    19→} from "recharts";
+    20→import { api } from "@/lib/api";
+    21→import { useAuth, useNav } from "@/lib/store";
+    22→import { formatNPR, humanize, timeAgo } from "@/lib/format";
+    23→import { StatusBadge } from "@/components/shared/status-badge";
+    24→import { StatCard } from "@/components/shared/stat-card";
+    25→import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+    26→import { Button } from "@/components/ui/button";
+    27→import { Badge } from "@/components/ui/badge";
+    28→import { Skeleton } from "@/components/ui/skeleton";
+    29→import {
+    30→  Bike,
+    31→  Package,
+    32→  PackageX,
+    33→  ShoppingCart,
+    34→  Wallet,
+    35→  Wrench,
+    36→  WrenchIcon,
+    37→  Users,
+    38→  CalendarClock,
+    39→  Receipt,
+    40→  Plus,
+    41→  ArrowRight,
+    42→  ClipboardList,
+    43→  Truck,
+    44→  History,
+    45→  TrendingUp,
+    46→  AlertTriangle,
+    47→  CheckCircle2,
+    48→} from "lucide-react";
+    49→
+    50→// ---------- shared bits ----------
+    51→
+    52→const SCROLL = "max-h-64 overflow-y-auto [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-thumb]:bg-slate-300 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-track]:bg-transparent";
+    53→
+    54→const CATEGORY_COLORS: Record<string, string> = {
+    55→  MOTORCYCLE: "#ea580c",
+    56→  PARTS: "#475569",
+    57→  ACCESSORIES: "#059669",
+    58→  MIXED: "#d97706",
+    59→};
+    60→
+    61→function compactNPR(v: number): string {
+    62→  const n = Math.abs(v);
+    63→  const sign = v < 0 ? "-" : "";
+    64→  if (n >= 10000000) return sign + (n / 10000000).toFixed(1).replace(/\.0$/, "") + "Cr";
+    65→  if (n >= 100000) return sign + (n / 100000).toFixed(1).replace(/\.0$/, "") + "L";
+    66→  if (n >= 1000) return sign + (n / 1000).toFixed(0) + "K";
+    67→  return sign + String(Math.round(n));
+    68→}
+    69→
+    70→function monthLabel(key: string): string {
+    71→  const [y, m] = key.split("-").map(Number);
+    72→  if (!y || !m) return key;
+    73→  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-GB", { month: "short", year: "2-digit", timeZone: "UTC" });
+    74→}
+    75→
+    76→/** Kathmandu-time greeting pieces (UTC+5:45). */
+    77→function useKtmGreeting() {
+    78→  return useMemo(() => {
+    79→    const ktm = new Date(Date.now() + 5.75 * 60 * 60 * 1000);
+    80→    const h = ktm.getUTCHours();
+    81→    const greeting = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+    82→    const dateStr = ktm.toLocaleDateString("en-GB", {
+    83→      weekday: "long",
+    84→      day: "numeric",
+    85→      month: "long",
+    86→      year: "numeric",
+    87→      timeZone: "UTC",
+    88→    });
+    89→    return { greeting, dateStr };
+    90→  }, []);
+    91→}
+    92→
+    93→// ---------- payload types (defensive, optional) ----------
+    94→
+    95→interface DashSale {
+    96→  id: string;
+    97→  number: string;
+    98→  date: string;
+    99→  total: number;
+   100→  paymentStatus: string;
+   101→  status: string;
+   102→  customerName: string;
+   103→  userName?: string | null;
+   104→}
+   105→interface DashJob {
+   106→  id: string;
+   107→  number: string;
+   108→  date: string;
+   109→  status: string;
+   110→  serviceType: string;
+   111→  total: number;
+   112→  customerName?: string;
+   113→  bike?: string | null;
+   114→  technicianName?: string | null;
+   115→}
+   116→interface DashProduct {
+   117→  id: string;
+   118→  name: string;
+   119→  sku: string;
+   120→  stock: number;
+   121→  minStock: number;
+   122→  category?: string;
+   123→}
+   124→interface DashMovement {
+   125→  id: string;
+   126→  quantity: number;
+   127→  type: string;
+   128→  reference?: string | null;
+   129→  userName?: string | null;
+   130→  createdAt: string;
+   131→  product?: { id: string; name: string; sku: string } | null;
+   132→}
+   133→interface DashPayload {
+   134→  salesToday?: number;
+   135→  salesMonth?: number;
+   136→  pendingPayments?: number;
+   137→  customersTotal?: number;
+   138→  customersNewMonth?: number;
+   139→  suppliersActive?: number;
+   140→  lowStockItems?: DashProduct[];
+   141→  outOfStockCount?: number;
+   142→  recentSales?: DashSale[];
+   143→  recentMovements?: DashMovement[];
+   144→  pendingApprovals?: { count?: number; total?: number };
+   145→  motorcycles?: { inStock: number; reserved: number; sold: number; inTransit: number; total: number };
+   146→  productsCount?: { parts: number; accessories: number };
+   147→  jobCards?: { today: number; pending: number; completedToday: number; overdue: number; open: number; inProgress: number; waitingParts: number; ready: number };
+   148→  salesByCategory30d?: { category: string; total: number }[];
+   149→  monthlySales?: { month: string; total: number }[];
+   150→  serviceJobsMonthly?: { month: string; count: number }[];
+   151→  inventoryDistribution?: { category: string; count: number; stockValue: number }[];
+   152→  recentJobCards?: DashJob[];
+   153→  topProducts?: { name: string; qty: number; revenue: number }[];
+   154→  todayAppointments?: { id: string; number: string; timeSlot?: string | null; serviceType: string; status: string; jobCardId?: string | null; customerName: string; bikeReg: string }[];
+   155→  recentPurchases?: { id: string; number: string; date: string; status: string; paymentStatus: string; total: number; supplierName: string }[];
+   156→  todayJobs?: DashJob[];
+   157→  activeJobCards?: DashJob[];
+   158→  recentTransactions?: DashSale[];
+   159→  mySalesToday?: { count: number; total: number };
+   160→  topSellingProducts?: { name: string; qty: number; revenue: number }[];
+   161→  motorcyclesAvailable?: number;
+   162→  pendingPaymentsList?: { id: string; number: string; customerName: string; balance: number; date: string }[];
+   163→}
+   164→
+   165→function useDashboard() {
+   166→  return useQuery<DashPayload>({
+   167→    queryKey: ["dashboard"],
+   168→    queryFn: () => api.get<DashPayload>("/api/dashboard"),
+   169→    refetchInterval: 60_000,
+   170→  });
+   171→}
+   172→
+   173→function Greeting({ roleChip }: { roleChip: string }) {
+   174→  const user = useAuth((s) => s.user);
+   175→  const { greeting, dateStr } = useKtmGreeting();
+   176→  const firstName = (user?.name ?? "there").split(" ")[0];
+   177→  return (
+   178→    <div className="mb-5">
+   179→      <div className="flex items-center gap-2 flex-wrap">
+   180→        <h1 className="text-lg sm:text-xl font-semibold text-slate-900">
+   181→          {greeting}, {firstName}
+   182→        </h1>
+   183→        <Badge variant="outline" className="text-[11px] bg-orange-50 text-orange-700 border-orange-200">
+   184→          {roleChip}
+   185→        </Badge>
+   186→      </div>
+   187→      <p className="text-xs text-muted-foreground mt-0.5">{dateStr} · Nepal Time</p>
+   188→    </div>
+   189→  );
+   190→}
+   191→
+   192→function QuickActions({ actions }: { actions: { label: string; icon: React.ComponentType<{ className?: string }>; onClick: () => void }[] }) {
+   193→  return (
+   194→    <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 mb-4">
+   195→      {actions.map((a) => (
+   196→        <button
+   197→          key={a.label}
+   198→          onClick={a.onClick}
+   199→          className="flex flex-col items-center gap-1.5 rounded-lg border bg-white px-2 py-3 text-center hover:border-orange-300 hover:bg-orange-50/40 transition-colors min-h-[44px]"
+   200→        >
+   201→          <a.icon className="h-4 w-4 text-orange-600" />
+   202→          <span className="text-[11px] font-medium text-slate-700 leading-tight">{a.label}</span>
+   203→        </button>
+   204→      ))}
+   205→    </div>
+   206→  );
+   207→}
+   208→
+   209→function ChartCard({ title, children }: { title: string; children: React.ReactNode }) {
+   210→  return (
+   211→    <Card className="border shadow-none">
+   212→      <CardHeader className="pb-2">
+   213→        <CardTitle className="text-sm">{title}</CardTitle>
+   214→      </CardHeader>
+   215→      <CardContent>
+   216→        <div className="h-56 w-full">{children}</div>
+   217→      </CardContent>
+   218→    </Card>
+   219→  );
+   220→}
+   221→
+   222→function MiniListCard({
+   223→  title,
+   224→  action,
+   225→  children,
+   226→}: {
+   227→  title: string;
+   228→  action?: React.ReactNode;
+   229→  children: React.ReactNode;
+   230→}) {
+   231→  return (
+   232→    <Card className="border shadow-none">
+   233→      <CardHeader className="pb-2 flex-row items-center justify-between space-y-0">
+   234→        <CardTitle className="text-sm">{title}</CardTitle>
+   235→        {action}
+   236→      </CardHeader>
+   237→      <CardContent className={SCROLL}>{children}</CardContent>
+   238→    </Card>
+   239→  );
+   240→}
+   241→
+   242→function EmptyMini({ text }: { text: string }) {
+   243→  return <p className="py-6 text-center text-xs text-muted-foreground">{text}</p>;
+   244→}
+   245→
+   246→function SkeletonDashboard() {
+   247→  return (
+   248→    <div className="space-y-4">
+   249→      <Skeleton className="h-8 w-64" />
+   250→      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+   251→        {Array.from({ length: 8 }).map((_, i) => (
+   252→          <Skeleton key={i} className="h-20" />
+   253→        ))}
+   254→      </div>
+   255→      <div className="grid lg:grid-cols-2 gap-3">
+   256→        <Skeleton className="h-64" />
+   257→        <Skeleton className="h-64" />
+   258→      </div>
+   259→      <div className="grid lg:grid-cols-2 xl:grid-cols-4 gap-3">
+   260→        {Array.from({ length: 4 }).map((_, i) => (
+   261→          <Skeleton key={i} className="h-48" />
+   262→        ))}
+   263→      </div>
+   264→    </div>
+   265→  );
+   266→}
+   267→
+   268→// ============================================================
+   269→// ADMIN dashboard
+   270→// ============================================================
+   271→
+   272→function AdminDashboard({ data, isLoading }: { data?: DashPayload; isLoading: boolean }) {
+   273→  const navigate = useNav((s) => s.navigate);
+   274→  const jobCards = data?.jobCards;
+   275→  const monthly = (data?.monthlySales ?? []).map((m) => ({ ...m, label: monthLabel(m.month) }));
+   276→  const cats = data?.salesByCategory30d ?? [];
+   277→  const catsTotal = cats.reduce((s, c) => s + c.total, 0);
+   278→  const serviceMonthly = (data?.serviceJobsMonthly ?? []).map((m) => ({ ...m, label: monthLabel(m.month) }));
+   279→
+   280→  return (
+   281→    <div>
+   282→      <Greeting roleChip="Administrator" />
+   283→
+   284→      <QuickActions
+   285→        actions={[
+   286→          { label: "Add Motorcycle", icon: Bike, onClick: () => navigate("motorcycles") },
+   287→          { label: "Add Spare Part", icon: Package, onClick: () => navigate("inventory") },
+   288→          { label: "Record Purchase", icon: Truck, onClick: () => navigate("purchase-details", { id: "new" }) },
+   289→          { label: "Create Job Card", icon: Wrench, onClick: () => navigate("jobcard-details", { id: "new" }) },
+   290→          { label: "New Sale", icon: ShoppingCart, onClick: () => navigate("pos") },
+   291→          { label: "Add Customer", icon: Users, onClick: () => navigate("customers") },
+   292→        ]}
+   293→      />
+   294→
+   295→      {isLoading ? (
+   296→        <SkeletonDashboard />
+   297→      ) : (
+   298→        <>
+   299→          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+   300→            <StatCard
+   301→              label="Motorcycles In Stock"
+   302→              value={data?.motorcycles?.inStock ?? 0}
+   303→              icon={Bike}
+   304→              hint={`${data?.motorcycles?.total ?? 0} total units`}
+   305→              onClick={() => navigate("motorcycles")}
+   306→            />
+   307→            <StatCard
+   308→              label="Low Stock Items"
+   309→              value={data?.lowStockItems?.length ?? 0}
+   310→              icon={PackageX}
+   311→              tone="warning"
+   312→              hint={`${data?.outOfStockCount ?? 0} out of stock`}
+   313→              onClick={() => navigate("inventory")}
+   314→            />
+   315→            <StatCard label="Today's Sales" value={formatNPR(data?.salesToday ?? 0)} icon={ShoppingCart} tone="brand" hint="Completed invoices" />
+   316→            <StatCard label="Monthly Sales" value={formatNPR(data?.salesMonth ?? 0)} icon={TrendingUp} hint="Current calendar month" />
+   317→            <StatCard
+   318→              label="Pending Job Cards"
+   319→              value={jobCards?.pending ?? 0}
+   320→              icon={WrenchIcon}
+   321→              hint={`${jobCards?.overdue ?? 0} overdue`}
+   322→              onClick={() => navigate("jobcards")}
+   323→            />
+   324→            <StatCard label="Completed Services Today" value={jobCards?.completedToday ?? 0} icon={CheckCircle2} tone="success" />
+   325→            <StatCard
+   326→              label="Pending Payments"
+   327→              value={formatNPR(data?.pendingPayments ?? 0)}
+   328→              icon={Wallet}
+   329→              tone={(data?.pendingPayments ?? 0) > 0 ? "danger" : "success"}
+   330→              hint={`${data?.pendingApprovals?.count ?? 0} awaiting discount approval`}
+   331→              onClick={() => navigate("payments")}
+   332→            />
+   333→            <StatCard
+   334→              label="Total Customers"
+   335→              value={data?.customersTotal ?? 0}
+   336→              icon={Users}
+   337→              hint={`+${data?.customersNewMonth ?? 0} this month`}
+   338→              onClick={() => navigate("customers")}
+   339→            />
+   340→          </div>
+   341→
+   342→          {/* Charts row 1 */}
+   343→          <div className="grid lg:grid-cols-2 gap-3 mb-4">
+   344→            <ChartCard title="Monthly Sales (12 months)">
+   345→              <ResponsiveContainer width="100%" height="100%">
+   346→                <BarChart data={monthly} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
+   347→                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+   348→                  <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#64748b" }} axisLine={false} tickLine={false} interval="preserveStartEnd" />
+   349→                  <YAxis tick={{ fontSize: 10, fill: "#64748b" }} axisLine={false} tickLine={false} tickFormatter={(v: number) => compactNPR(v)} width={44} />
+   350→                  <Tooltip formatter={(v) => formatNPR(Number(v))} contentStyle={{ fontSize: 12, borderRadius: 8 }} />
+   351→                  <Bar dataKey="total" fill="#ea580c" radius={[4, 4, 0, 0]} maxBarSize={28} />
+   352→                </BarChart>
+   353→              </ResponsiveContainer>
+   354→            </ChartCard>
+   355→            <ChartCard title="Sales by Category (30 days)">
+   356→              {cats.length === 0 ? (
+   357→                <EmptyMini text="No completed sales in the last 30 days" />
+   358→              ) : (
+   359→                <div className="flex items-center h-full gap-2">
+   360→                  <div className="h-48 w-1/2 min-w-[150px]">
+   361→                    <ResponsiveContainer width="100%" height="100%">
+   362→                      <PieChart>
+   363→                        <Pie
+   364→                          data={cats}
+   365→                          dataKey="total"
+   366→                          nameKey="category"
+   367→                          innerRadius="55%"
+   368→                          outerRadius="85%"
+   369→                          paddingAngle={2}
+   370→                          strokeWidth={0}
+   371→                        >
+   372→                          {cats.map((c) => (
+   373→                            <Cell key={c.category} fill={CATEGORY_COLORS[c.category] ?? "#94a3b8"} />
+   374→                          ))}
+   375→                        </Pie>
+   376→                        <Tooltip formatter={(v) => formatNPR(Number(v))} contentStyle={{ fontSize: 12, borderRadius: 8 }} />
+   377→                      </PieChart>
+   378→                    </ResponsiveContainer>
+   379→                  </div>
+   380→                  <div className="flex-1 space-y-2 min-w-0">
+   381→                    {cats.map((c) => (
+   382→                      <div key={c.category} className="flex items-center gap-2 text-xs">
+   383→                        <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ background: CATEGORY_COLORS[c.category] ?? "#94a3b8" }} />
+   384→                        <span className="text-slate-700 truncate">{humanize(c.category)}</span>
+   385→                        <span className="ml-auto font-medium tabular-nums shrink-0">{formatNPR(c.total)}</span>
+   386→                        <span className="text-muted-foreground shrink-0 w-10 text-right">
+   387→                          {catsTotal > 0 ? Math.round((c.total / catsTotal) * 100) : 0}%
+   388→                        </span>
+   389→                      </div>
+   390→                    ))}
+   391→                  </div>
+   392→                </div>
+   393→              )}
+   394→            </ChartCard>
+   395→          </div>
+   396→
+   397→          {/* Charts row 2 */}
+   398→          <div className="grid lg:grid-cols-2 gap-3 mb-4">
+   399→            <ChartCard title="Service Jobs (6 months)">
+   400→              <ResponsiveContainer width="100%" height="100%">
+   401→                <LineChart data={serviceMonthly} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
+   402→                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+   403→                  <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#64748b" }} axisLine={false} tickLine={false} />
+   404→                  <YAxis tick={{ fontSize: 10, fill: "#64748b" }} axisLine={false} tickLine={false} width={30} allowDecimals={false} />
+   405→                  <Tooltip contentStyle={{ fontSize: 12, borderRadius: 8 }} />
+   406→                  <Line type="monotone" dataKey="count" stroke="#059669" strokeWidth={2} dot={{ r: 3, fill: "#059669" }} name="Jobs" />
+   407→                </LineChart>
+   408→              </ResponsiveContainer>
+   409→            </ChartCard>
+   410→            <ChartCard title="Top Selling Products (30 days)">
+   411→              {(data?.topProducts ?? []).length === 0 ? (
+   412→                <EmptyMini text="No product sales in the last 30 days" />
+   413→              ) : (
+   414→                <div className="h-full flex flex-col justify-center gap-3 px-1">
+   415→                  {(data?.topProducts ?? []).map((p, i) => (
+   416→                    <div key={p.name + i} className="text-xs">
+   417→                      <div className="flex items-center justify-between mb-1 gap-2">
+   418→                        <span className="truncate text-slate-700">{p.name}</span>
+   419→                        <span className="shrink-0 text-muted-foreground">{p.qty} sold · {formatNPR(p.revenue)}</span>
+   420→                      </div>
+   421→                      <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+   422→                        <div
+   423→                          className="h-full rounded-full bg-orange-500"
+   424→                          style={{ width: `${Math.max(6, (p.qty / Math.max(1, data?.topProducts?.[0]?.qty ?? 1)) * 100)}%` }}
+   425→                        />
+   426→                      </div>
+   427→                    </div>
+   428→                  ))}
+   429→                </div>
+   430→              )}
+   431→            </ChartCard>
+   432→          </div>
+   433→
+   434→          {/* Lists row */}
+   435→          <div className="grid lg:grid-cols-2 xl:grid-cols-4 gap-3">
+   436→            <MiniListCard
+   437→              title="Recent Sales"
+   438→              action={
+   439→                <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => navigate("sales")}>
+   440→                  View all <ArrowRight className="ml-1 h-3 w-3" />
+   441→                </Button>
+   442→              }
+   443→            >
+   444→              {(data?.recentSales ?? []).length === 0 ? (
+   445→                <EmptyMini text="No sales yet" />
+   446→              ) : (
+   447→                <div className="divide-y">
+   448→                  {(data?.recentSales ?? []).map((s) => (
+   449→                    <button
+   450→                      key={s.id}
+   451→                      className="w-full text-left py-2 flex items-center gap-2 hover:bg-slate-50 rounded px-1 min-h-[44px]"
+   452→                      onClick={() => navigate("invoice-details", { id: s.id })}
+   453→                    >
+   454→                      <div className="min-w-0 flex-1">
+   455→                        <p className="text-xs font-medium text-slate-800 truncate">{s.number}</p>
+   456→                        <p className="text-[11px] text-muted-foreground truncate">{s.customerName}</p>
+   457→                      </div>
+   458→                      <div className="text-right shrink-0">
+   459→                        <p className="text-xs font-medium tabular-nums">{formatNPR(s.total)}</p>
+   460→                        <StatusBadge value={s.paymentStatus} className="mt-0.5" />
+   461→                      </div>
+   462→                    </button>
+   463→                  ))}
+   464→                </div>
+   465→              )}
+   466→            </MiniListCard>
+   467→
+   468→            <MiniListCard
+   469→              title="Recent Job Cards"
+   470→              action={
+   471→                <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => navigate("jobcards")}>
+   472→                  View all <ArrowRight className="ml-1 h-3 w-3" />
+   473→                </Button>
+   474→              }
+   475→            >
+   476→              {(data?.recentJobCards ?? []).length === 0 ? (
+   477→                <EmptyMini text="No job cards yet" />
+   478→              ) : (
+   479→                <div className="divide-y">
+   480→                  {(data?.recentJobCards ?? []).map((j) => (
+   481→                    <button
+   482→                      key={j.id}
+   483→                      className="w-full text-left py-2 flex items-center gap-2 hover:bg-slate-50 rounded px-1 min-h-[44px]"
+   484→                      onClick={() => navigate("jobcard-details", { id: j.id })}
+   485→                    >
+   486→                      <div className="min-w-0 flex-1">
+   487→                        <p className="text-xs font-medium text-slate-800 truncate">{j.number}</p>
+   488→                        <p className="text-[11px] text-muted-foreground truncate">
+   489→                          {j.customerName} · {j.bike}
+   490→                        </p>
+   491→                      </div>
+   492→                      <StatusBadge value={j.status} className="shrink-0" />
+   493→                    </button>
+   494→                  ))}
+   495→                </div>
+   496→              )}
+   497→            </MiniListCard>
+   498→
+   499→            <MiniListCard
+   500→              title="Low Stock Alerts"
+   501→              action={
+   502→                <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => navigate("inventory")}>
+   503→                  Inventory <ArrowRight className="ml-1 h-3 w-3" />
+   504→                </Button>
+   505→              }
+   506→            >
+   507→              {(data?.lowStockItems ?? []).length === 0 ? (
+   508→                <EmptyMini text="All stock levels healthy" />
+   509→              ) : (
+   510→                <div className="divide-y">
+   511→                  {(data?.lowStockItems ?? []).map((p) => (
+   512→                    <button
+   513→                      key={p.id}
+   514→                      className="w-full text-left py-2 flex items-center gap-2 hover:bg-slate-50 rounded px-1 min-h-[44px]"
+   515→                      onClick={() => navigate("product-details", { id: p.id })}
+   516→                    >
+   517→                      <AlertTriangle className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+   518→                      <div className="min-w-0 flex-1">
+   519→                        <p className="text-xs font-medium text-slate-800 truncate">{p.name}</p>
+   520→                        <p className="text-[11px] text-muted-foreground font-mono">{p.sku}</p>
+   521→                      </div>
+   522→                      <span className="text-[11px] tabular-nums shrink-0">
+   523→                        <span className={p.stock === 0 ? "text-red-600 font-semibold" : "text-amber-600 font-semibold"}>{p.stock}</span>
+   524→                        <span className="text-muted-foreground"> / {p.minStock}</span>
+   525→                      </span>
+   526→                    </button>
+   527→                  ))}
+   528→                </div>
+   529→              )}
+   530→            </MiniListCard>
+   531→
+   532→            <MiniListCard
+   533→              title="Recent Stock Movements"
+   534→              action={
+   535→                <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => navigate("movements")}>
+   536→                  All <ArrowRight className="ml-1 h-3 w-3" />
+   537→                </Button>
+   538→              }
+   539→            >
+   540→              {(data?.recentMovements ?? []).length === 0 ? (
+   541→                <EmptyMini text="No movements recorded" />
+   542→              ) : (
+   543→                <div className="divide-y">
+   544→                  {(data?.recentMovements ?? []).map((m) => (
+   545→                    <div key={m.id} className="py-2 flex items-center gap-2 px-1">
+   546→                      <History className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+   547→                      <div className="min-w-0 flex-1">
+   548→                        <p className="text-xs font-medium text-slate-800 truncate">{m.product?.name ?? m.reference ?? "Stock adjustment"}</p>
+   549→                        <p className="text-[11px] text-muted-foreground">
+   550→                          {humanize(m.type)} · {timeAgo(m.createdAt)}
+   551→                        </p>
+   552→                      </div>
+   553→                      <span className={`text-xs font-semibold tabular-nums shrink-0 ${m.quantity >= 0 ? "text-emerald-600" : "text-red-600"}`}>
+   554→                        {m.quantity >= 0 ? "+" : ""}
+   555→                        {m.quantity}
+   556→                      </span>
+   557→                    </div>
+   558→                  ))}
+   559→                </div>
+   560→              )}
+   561→            </MiniListCard>
+   562→          </div>
+   563→        </>
+   564→      )}
+   565→    </div>
+   566→  );
+   567→}
+   568→
+   569→// ============================================================
+   570→// SERVICE dashboard
+   571→// ============================================================
+   572→
+   573→function ServiceDashboard({ data, isLoading }: { data?: DashPayload; isLoading: boolean }) {
+   574→  const navigate = useNav((s) => s.navigate);
+   575→  const jobs = data?.jobCards;
+   576→  const receipts = (data?.recentMovements ?? []).filter((m) => m.type === "PURCHASE_IN");
+   577→
+   578→  return (
+   579→    <div>
+   580→      <Greeting roleChip="Service Department" />
+   581→
+   582→      <QuickActions
+   583→        actions={[
+   584→          { label: "Create Job Card", icon: Wrench, onClick: () => navigate("jobcard-details", { id: "new" }) },
+   585→          { label: "Receive Stock", icon: Truck, onClick: () => navigate("purchase-details", { id: "new" }) },
+   586→          { label: "Add Spare Part", icon: Package, onClick: () => navigate("inventory") },
+   587→          { label: "Find Customer", icon: Users, onClick: () => navigate("customers") },
+   588→          { label: "Appointments", icon: CalendarClock, onClick: () => navigate("appointments") },
+   589→          { label: "Workshop", icon: ClipboardList, onClick: () => navigate("workshop") },
+   590→        ]}
+   591→      />
+   592→
+   593→      {isLoading ? (
+   594→        <SkeletonDashboard />
+   595→      ) : (
+   596→        <>
+   597→          <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 mb-4">
+   598→            <StatCard label="Today's Jobs" value={jobs?.today ?? 0} icon={CalendarClock} tone="brand" />
+   599→            <StatCard label="Waiting" value={jobs?.waitingParts ?? 0} icon={PackageX} tone="warning" hint="Waiting parts" />
+   600→            <StatCard label="In Progress" value={jobs?.inProgress ?? 0} icon={WrenchIcon} hint={`${jobs?.open ?? 0} still open`} />
+   601→            <StatCard label="Completed Today" value={jobs?.completedToday ?? 0} icon={CheckCircle2} tone="success" />
+   602→            <StatCard label="Low Stock Parts" value={data?.lowStockItems?.length ?? 0} icon={AlertTriangle} tone={(data?.lowStockItems?.length ?? 0) > 0 ? "warning" : "default"} />
+   603→            <StatCard label="Vehicles Waiting" value={jobs?.open ?? 0} icon={Bike} hint="Awaiting service" />
+   604→          </div>
+   605→
+   606→          <div className="grid lg:grid-cols-2 gap-3 mb-4">
+   607→            {/* Today's schedule */}
+   608→            <MiniListCard
+   609→              title="Today's Schedule"
+   610→              action={
+   611→                <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => navigate("appointments")}>
+   612→                  Appointments <ArrowRight className="ml-1 h-3 w-3" />
+   613→                </Button>
+   614→              }
+   615→            >
+   616→              {(data?.todayAppointments ?? []).length === 0 ? (
+   617→                <EmptyMini text="No appointments scheduled for today" />
+   618→              ) : (
+   619→                <div className="divide-y">
+   620→                  {(data?.todayAppointments ?? []).map((a) => (
+   621→                    <div key={a.id} className="py-2 flex items-center gap-2 px-1">
+   622→                      <span className="text-[11px] font-mono text-slate-600 bg-slate-100 rounded px-1.5 py-0.5 shrink-0">{a.timeSlot ?? "—"}</span>
+   623→                      <div className="min-w-0 flex-1">
+   624→                        <p className="text-xs font-medium text-slate-800 truncate">{a.customerName}</p>
+   625→                        <p className="text-[11px] text-muted-foreground truncate">
+   626→                          {a.bikeReg} · {humanize(a.serviceType)}
+   627→                        </p>
+   628→                      </div>
+   629→                      <StatusBadge value={a.status} className="shrink-0" />
+   630→                      {a.jobCardId && (
+   631→                        <Button variant="outline" size="sm" className="h-7 text-xs shrink-0" onClick={() => navigate("jobcard-details", { id: a.jobCardId as string })}>
+   632→                          Open JC
+   633→                        </Button>
+   634→                      )}
+   635→                    </div>
+   636→                  ))}
+   637→                </div>
+   638→              )}
+   639→            </MiniListCard>
+   640→
+   641→            {/* Active job cards */}
+   642→            <MiniListCard
+   643→              title="Active Job Cards"
+   644→              action={
+   645→                <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => navigate("workshop")}>
+   646→                  Workshop <ArrowRight className="ml-1 h-3 w-3" />
+   647→                </Button>
+   648→              }
+   649→            >
+   650→              {(data?.activeJobCards ?? []).length === 0 ? (
+   651→                <EmptyMini text="No active job cards" />
+   652→              ) : (
+   653→                <div className="divide-y">
+   654→                  {(data?.activeJobCards ?? []).map((j) => (
+   655→                    <button
+   656→                      key={j.id}
+   657→                      className="w-full text-left py-2 flex items-center gap-2 hover:bg-slate-50 rounded px-1 min-h-[44px]"
+   658→                      onClick={() => navigate("jobcard-details", { id: j.id })}
+   659→                    >
+   660→                      <div className="min-w-0 flex-1">
+   661→                        <p className="text-xs font-medium text-slate-800 truncate">
+   662→                          {j.number} · {j.customerName}
+   663→                        </p>
+   664→                        <p className="text-[11px] text-muted-foreground truncate">
+   665→                          {j.bike} · {humanize(j.serviceType)}
+   666→                        </p>
+   667→                      </div>
+   668→                      <StatusBadge value={j.status} className="shrink-0" />
+   669→                    </button>
+   670→                  ))}
+   671→                </div>
+   672→              )}
+   673→            </MiniListCard>
+   674→          </div>
+   675→
+   676→          <div className="grid lg:grid-cols-3 gap-3">
+   677→            {/* Low stock table */}
+   678→            <MiniListCard
+   679→              title="Low Stock Parts"
+   680→              action={
+   681→                <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => navigate("inventory")}>
+   682→                  Inventory <ArrowRight className="ml-1 h-3 w-3" />
+   683→                </Button>
+   684→              }
+   685→            >
+   686→              {(data?.lowStockItems ?? []).length === 0 ? (
+   687→                <EmptyMini text="All stock levels healthy" />
+   688→              ) : (
+   689→                <div className="divide-y">
+   690→                  {(data?.lowStockItems ?? []).map((p) => (
+   691→                    <button
+   692→                      key={p.id}
+   693→                      className="w-full text-left py-2 flex items-center gap-2 hover:bg-slate-50 rounded px-1 min-h-[44px]"
+   694→                      onClick={() => navigate("product-details", { id: p.id })}
+   695→                    >
+   696→                      <div className="min-w-0 flex-1">
+   697→                        <p className="text-xs font-medium text-slate-800 truncate">{p.name}</p>
+   698→                        <p className="text-[11px] text-muted-foreground font-mono">{p.sku}</p>
+   699→                      </div>
+   700→                      <span className="text-[11px] tabular-nums shrink-0">
+   701→                        <span className={p.stock === 0 ? "text-red-600 font-semibold" : "text-amber-600 font-semibold"}>{p.stock}</span>
+   702→                        <span className="text-muted-foreground"> / {p.minStock}</span>
+   703→                      </span>
+   704→                    </button>
+   705→                  ))}
+   706→                </div>
+   707→              )}
+   708→            </MiniListCard>
+   709→
+   710→            {/* Recent stock receipts */}
+   711→            <MiniListCard
+   712→              title="Recent Stock Receipts"
+   713→              action={
+   714→                <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => navigate("movements")}>
+   715→                  Movements <ArrowRight className="ml-1 h-3 w-3" />
+   716→                </Button>
+   717→              }
+   718→            >
+   719→              {receipts.length === 0 ? (
+   720→                <EmptyMini text="No stock receipts yet" />
+   721→              ) : (
+   722→                <div className="divide-y">
+   723→                  {receipts.map((m) => (
+   724→                    <div key={m.id} className="py-2 flex items-center gap-2 px-1">
+   725→                      <div className="min-w-0 flex-1">
+   726→                        <p className="text-xs font-medium text-slate-800 truncate">{m.product?.name ?? m.reference ?? "Stock in"}</p>
+   727→                        <p className="text-[11px] text-muted-foreground">
+   728→                          {m.reference ? `${m.reference} · ` : ""}
+   729→                          {timeAgo(m.createdAt)}
+   730→                        </p>
+   731→                      </div>
+   732→                      <span className="text-xs font-semibold text-emerald-600 tabular-nums shrink-0">+{m.quantity}</span>
+   733→                    </div>
+   734→                  ))}
+   735→                </div>
+   736→              )}
+   737→            </MiniListCard>
+   738→
+   739→            {/* Recent purchases */}
+   740→            <MiniListCard
+   741→              title="Recent Purchases"
+   742→              action={
+   743→                <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => navigate("purchases")}>
+   744→                  Purchases <ArrowRight className="ml-1 h-3 w-3" />
+   745→                </Button>
+   746→              }
+   747→            >
+   748→              {(data?.recentPurchases ?? []).length === 0 ? (
+   749→                <EmptyMini text="No purchases yet" />
+   750→              ) : (
+   751→                <div className="divide-y">
+   752→                  {(data?.recentPurchases ?? []).map((p) => (
+   753→                    <button
+   754→                      key={p.id}
+   755→                      className="w-full text-left py-2 flex items-center gap-2 hover:bg-slate-50 rounded px-1 min-h-[44px]"
+   756→                      onClick={() => navigate("purchase-details", { id: p.id })}
+   757→                    >
+   758→                      <div className="min-w-0 flex-1">
+   759→                        <p className="text-xs font-medium text-slate-800 truncate">{p.number}</p>
+   760→                        <p className="text-[11px] text-muted-foreground truncate">{p.supplierName}</p>
+   761→                      </div>
+   762→                      <div className="text-right shrink-0">
+   763→                        <p className="text-xs font-medium tabular-nums">{formatNPR(p.total)}</p>
+   764→                        <StatusBadge value={p.status} className="mt-0.5" />
+   765→                      </div>
+   766→                    </button>
+   767→                  ))}
+   768→                </div>
+   769→              )}
+   770→            </MiniListCard>
+   771→          </div>
+   772→        </>
+   773→      )}
+   774→    </div>
+   775→  );
+   776→}
+   777→
+   778→// ============================================================
+   779→// SALES dashboard
+   780→// ============================================================
+   781→
+   782→function SalesDashboard({ data, isLoading }: { data?: DashPayload; isLoading: boolean }) {
+   783→  const navigate = useNav((s) => s.navigate);
+   784→
+   785→  return (
+   786→    <div>
+   787→      <Greeting roleChip="Sales Team" />
+   788→
+   789→      <QuickActions
+   790→        actions={[
+   791→          { label: "New Sale", icon: ShoppingCart, onClick: () => navigate("pos") },
+   792→          { label: "Sell Motorcycle", icon: Bike, onClick: () => navigate("pos") },
+   793→          { label: "Find Customer", icon: Users, onClick: () => navigate("customers") },
+   794→          { label: "Add Customer", icon: Plus, onClick: () => navigate("customers") },
+   795→          { label: "Sales History", icon: Receipt, onClick: () => navigate("sales") },
+   796→          { label: "Payments", icon: Wallet, onClick: () => navigate("payments") },
+   797→        ]}
+   798→      />
+   799→
+   800→      {isLoading ? (
+   801→        <SkeletonDashboard />
+   802→      ) : (
+   803→        <>
+   804→          <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 mb-4">
+   805→            <StatCard
+   806→              label="My Sales Today"
+   807→              value={formatNPR(data?.mySalesToday?.total ?? 0)}
+   808→              icon={TrendingUp}
+   809→              tone="brand"
+   810→              hint={`${data?.mySalesToday?.count ?? 0} invoice(s)`}
+   811→            />
+   812→            <StatCard label="Store Sales Today" value={formatNPR(data?.salesToday ?? 0)} icon={ShoppingCart} />
+   813→            <StatCard label="Monthly Sales" value={formatNPR(data?.salesMonth ?? 0)} icon={Receipt} hint="Current calendar month" />
+   814→            <StatCard label="Motorcycles Available" value={data?.motorcyclesAvailable ?? 0} icon={Bike} onClick={() => navigate("motorcycles")} />
+   815→            <StatCard
+   816→              label="Pending Payments"
+   817→              value={formatNPR(data?.pendingPayments ?? 0)}
+   818→              icon={Wallet}
+   819→              tone={(data?.pendingPayments ?? 0) > 0 ? "danger" : "success"}
+   820→            />
+   821→          </div>
+   822→
+   823→          <div className="grid lg:grid-cols-2 gap-3 mb-4">
+   824→            {/* Recent transactions */}
+   825→            <MiniListCard
+   826→              title="Recent Transactions"
+   827→              action={
+   828→                <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => navigate("sales")}>
+   829→                  View all <ArrowRight className="ml-1 h-3 w-3" />
+   830→                </Button>
+   831→              }
+   832→            >
+   833→              {(data?.recentTransactions ?? []).length === 0 ? (
+   834→                <EmptyMini text="No sales recorded yet" />
+   835→              ) : (
+   836→                <div className="divide-y">
+   837→                  {(data?.recentTransactions ?? []).map((s) => (
+   838→                    <button
+   839→                      key={s.id}
+   840→                      className="w-full text-left py-2 flex items-center gap-2 hover:bg-slate-50 rounded px-1 min-h-[44px]"
+   841→                      onClick={() => navigate("invoice-details", { id: s.id })}
+   842→                    >
+   843→                      <div className="min-w-0 flex-1">
+   844→                        <p className="text-xs font-medium text-slate-800 truncate">{s.number}</p>
+   845→                        <p className="text-[11px] text-muted-foreground truncate">
+   846→                          {s.customerName} · {timeAgo(s.date)}
+   847→                        </p>
+   848→                      </div>
+   849→                      <div className="text-right shrink-0">
+   850→                        <p className="text-xs font-medium tabular-nums">{formatNPR(s.total)}</p>
+   851→                        <StatusBadge value={s.paymentStatus} className="mt-0.5" />
+   852→                      </div>
+   853→                    </button>
+   854→                  ))}
+   855→                </div>
+   856→              )}
+   857→            </MiniListCard>
+   858→
+   859→            {/* Top selling products */}
+   860→            <MiniListCard title="Top Selling Products (30 days)">
+   861→              {(data?.topSellingProducts ?? []).length === 0 ? (
+   862→                <EmptyMini text="No product sales in the last 30 days" />
+   863→              ) : (
+   864→                <div className="divide-y">
+   865→                  {(data?.topSellingProducts ?? []).map((p, i) => (
+   866→                    <div key={p.name + i} className="py-2 flex items-center gap-2 px-1">
+   867→                      <span className="text-[11px] font-semibold text-orange-600 bg-orange-50 rounded-full h-5 w-5 flex items-center justify-center shrink-0">
+   868→                        {i + 1}
+   869→                      </span>
+   870→                      <p className="text-xs font-medium text-slate-800 truncate flex-1">{p.name}</p>
+   871→                      <span className="text-[11px] text-muted-foreground shrink-0">{p.qty} sold</span>
+   872→                      <span className="text-xs font-medium tabular-nums shrink-0">{formatNPR(p.revenue)}</span>
+   873→                    </div>
+   874→                  ))}
+   875→                </div>
+   876→              )}
+   877→            </MiniListCard>
+   878→          </div>
+   879→
+   880→          {/* Outstanding invoices */}
+   881→          <Card className="border shadow-none">
+   882→            <CardHeader className="pb-2 flex-row items-center justify-between space-y-0">
+   883→              <CardTitle className="text-sm">Outstanding Invoices</CardTitle>
+   884→              <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => navigate("payments")}>
+   885→                Payments <ArrowRight className="ml-1 h-3 w-3" />
+   886→              </Button>
+   887→            </CardHeader>
+   888→            <CardContent>
+   889→              {(data?.pendingPaymentsList ?? []).length === 0 ? (
+   890→                <EmptyMini text="No outstanding balances — all clear!" />
+   891→              ) : (
+   892→                <div className="divide-y">
+   893→                  {(data?.pendingPaymentsList ?? []).map((s) => (
+   894→                    <div key={s.number} className="py-2 flex items-center gap-2 px-1">
+   895→                      <div className="min-w-0 flex-1">
+   896→                        <p className="text-xs font-medium text-slate-800 truncate">{s.number}</p>
+   897→                        <p className="text-[11px] text-muted-foreground truncate">{s.customerName}</p>
+   898→                      </div>
+   899→                      <span className="text-xs font-semibold text-red-600 tabular-nums shrink-0">{formatNPR(s.balance)}</span>
+   900→                      <Button
+   901→                        variant="outline"
+   902→                        size="sm"
+   903→                        className="h-7 text-xs shrink-0"
+   904→                        onClick={() => navigate("invoice-details", { id: s.id })}
+   905→                      >
+   906→                        Record
+   907→                      </Button>
+   908→                    </div>
+   909→                  ))}
+   910→                </div>
+   911→              )}
+   912→            </CardContent>
+   913→          </Card>
+   914→        </>
+   915→      )}
+   916→    </div>
+   917→  );
+   918→}
+   919→
+   920→// ============================================================
+   921→// Export
+   922→// ============================================================
+   923→
+   924→export function DashboardView() {
+   925→  const user = useAuth((s) => s.user);
+   926→  const { data, isLoading, error } = useDashboard();
+   927→
+   928→  if (error) {
+   929→    return (
+   930→      <div className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+   931→        Failed to load dashboard data. Please refresh the page.
+   932→      </div>
+   933→    );
+   934→  }
+   935→
+   936→  if (user?.role === "SERVICE") return <ServiceDashboard data={data} isLoading={isLoading} />;
+   937→  if (user?.role === "SALES") return <SalesDashboard data={data} isLoading={isLoading} />;
+   938→  return <AdminDashboard data={data} isLoading={isLoading} />;
+   939→}
+   940→

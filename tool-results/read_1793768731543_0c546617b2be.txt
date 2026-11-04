@@ -1,0 +1,666 @@
+     1→"use client";
+     2→
+     3→// Job Card Details — create form (id === "new") or detail view with printable
+     4→// job sheet, status workflow, parts, payments and cancel actions.
+     5→
+     6→import { useEffect, useRef, useState } from "react";
+     7→import { useQuery, useQueryClient } from "@tanstack/react-query";
+     8→import { api, qs } from "@/lib/api";
+     9→import { useNav, useAuth } from "@/lib/store";
+    10→import { PageHeader } from "@/components/shared/page-header";
+    11→import { EmptyState } from "@/components/shared/empty-state";
+    12→import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+    13→import { CustomerPicker } from "@/components/shared/customer-picker";
+    14→import { MotorcyclePicker, TIME_SLOTS, bikeLine } from "./helpers";
+    15→import { JobSheetDocument, type JobCardDetail } from "./job-sheet";
+    16→import { canViewCost } from "@/lib/permissions";
+    17→import { formatNPR, humanize, todayISO } from "@/lib/format";
+    18→import { SERVICE_TYPES, PAYMENT_METHODS } from "@/lib/types";
+    19→import { Button } from "@/components/ui/button";
+    20→import { Input } from "@/components/ui/input";
+    21→import { Label } from "@/components/ui/label";
+    22→import { Textarea } from "@/components/ui/textarea";
+    23→import { Checkbox } from "@/components/ui/checkbox";
+    24→import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+    25→import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+    26→import {
+    27→  Dialog,
+    28→  DialogContent,
+    29→  DialogFooter,
+    30→  DialogHeader,
+    31→  DialogTitle,
+    32→} from "@/components/ui/dialog";
+    33→import { toast } from "sonner";
+    34→import {
+    35→  ArrowLeft,
+    36→  Banknote,
+    37→  CheckCircle2,
+    38→  CircleCheck,
+    39→  FilePlus2,
+    40→  Loader2,
+    41→  PauseCircle,
+    42→  Play,
+    43→  Printer,
+    44→  Truck,
+    45→  Wrench,
+    46→  XCircle,
+    47→} from "lucide-react";
+    48→import type { Customer, Motorcycle, ServiceAppointment } from "@/lib/types";
+    49→
+    50→export function JobCardDetailsView({ params }: { params: Record<string, string> }) {
+    51→  if (params.id === "new") {
+    52→    return <JobCardCreateForm appointmentId={params.appointmentId} />;
+    53→  }
+    54→  return <JobCardDetailView id={params.id} />;
+    55→}
+    56→
+    57→// ===========================================================================
+    58→// Create form
+    59→// ===========================================================================
+    60→
+    61→function JobCardCreateForm({ appointmentId }: { appointmentId?: string }) {
+    62→  const navigate = useNav((s) => s.navigate);
+    63→  const [customer, setCustomer] = useState<Customer | null>(null);
+    64→  const [motorcycle, setMotorcycle] = useState<Motorcycle | null>(null);
+    65→  const [manual, setManual] = useState(false);
+    66→  const [bikeBrand, setBikeBrand] = useState("");
+    67→  const [bikeModel, setBikeModel] = useState("");
+    68→  const [bikeColor, setBikeColor] = useState("");
+    69→  const [bikeReg, setBikeReg] = useState("");
+    70→  const [bikeChassis, setBikeChassis] = useState("");
+    71→  const [bikeEngine, setBikeEngine] = useState("");
+    72→  const [odometer, setOdometer] = useState("");
+    73→  const [serviceType, setServiceType] = useState("GENERAL_SERVICE");
+    74→  const [date, setDate] = useState(todayISO());
+    75→  const [technicianId, setTechnicianId] = useState("");
+    76→  const [complaints, setComplaints] = useState<string[]>([""]);
+    77→  const [notes, setNotes] = useState("");
+    78→  const [saving, setSaving] = useState(false);
+    79→  const prefilled = useRef(false);
+    80→
+    81→  // Prefill from a linked appointment
+    82→  const { data: apptData } = useQuery({
+    83→    queryKey: ["appointment", appointmentId],
+    84→    queryFn: () => api.get<{ appointment: ServiceAppointment }>(`/api/appointments${qs({ id: appointmentId })}`),
+    85→    enabled: !!appointmentId,
+    86→  });
+    87→  const appt = apptData?.appointment;
+    88→  useEffect(() => {
+    89→    if (!appt || prefilled.current) return;
+    90→    prefilled.current = true;
+    91→    if (appt.customer) setCustomer(appt.customer as Customer);
+    92→    if (appt.motorcycle) setMotorcycle(appt.motorcycle as Motorcycle);
+    93→    else {
+    94→      setManual(true);
+    95→      setBikeBrand(appt.bikeBrand ?? "");
+    96→      setBikeModel(appt.bikeModel ?? "");
+    97→      setBikeReg(appt.bikeRegNumber ?? "");
+    98→    }
+    99→    if (appt.complaints) setComplaints([appt.complaints]);
+   100→    setServiceType(appt.serviceType || "GENERAL_SERVICE");
+   101→  }, [appt]);
+   102→
+   103→  const { data: techData } = useQuery({
+   104→    queryKey: ["technicians"],
+   105→    queryFn: () => api.get<{ items: { id: string; name: string; role: string }[] }>("/api/technicians"),
+   106→    retry: false,
+   107→  });
+   108→
+   109→  const save = async () => {
+   110→    if (!customer) {
+   111→      toast.error("Select a customer");
+   112→      return;
+   113→    }
+   114→    const hasManualBike = bikeBrand.trim() || bikeReg.trim();
+   115→    if (!manual && !motorcycle && !hasManualBike) {
+   116→      toast.error("Pick a motorcycle from records or enable manual bike entry");
+   117→      return;
+   118→    }
+   119→    setSaving(true);
+   120→    try {
+   121→      const res = await api.post<{ jobCard: { id: string; number: string } }>("/api/jobcards", {
+   122→        customerId: customer.id,
+   123→        motorcycleId: manual ? undefined : motorcycle?.id,
+   124→        bike: manual
+   125→          ? {
+   126→              brand: bikeBrand,
+   127→              model: bikeModel,
+   128→              color: bikeColor,
+   129→              regNumber: bikeReg,
+   130→              chassis: bikeChassis,
+   131→              engine: bikeEngine,
+   132→            }
+   133→          : undefined,
+   134→        odometer: odometer === "" ? undefined : Number(odometer),
+   135→        serviceType,
+   136→        complaints: complaints.map((c) => c.trim()).filter(Boolean),
+   137→        technicianId: technicianId && technicianId !== "unassigned" ? technicianId : undefined,
+   138→        date: date ? new Date(`${date}T00:00:00.000Z`).toISOString() : undefined,
+   139→        appointmentId: appointmentId || undefined,
+   140→      });
+   141→      toast.success(`Job card ${res.jobCard.number} created`);
+   142→      navigate("jobcard-details", { id: res.jobCard.id });
+   143→    } catch (e) {
+   144→      toast.error(e instanceof Error ? e.message : "Failed to create job card");
+   145→    } finally {
+   146→      setSaving(false);
+   147→    }
+   148→  };
+   149→
+   150→  return (
+   151→    <div>
+   152→      <PageHeader
+   153→        title="New Job Card"
+   154→        description={appointmentId ? "Creating from a scheduled appointment" : "Open a service job for a customer's bike"}
+   155→        onBack={() => navigate(appointmentId ? "appointments" : "jobcards")}
+   156→        actions={
+   157→          <>
+   158→            <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => historyBack(navigate, appointmentId)} disabled={saving}>
+   159→              Cancel
+   160→            </Button>
+   161→            <Button
+   162→              size="sm"
+   163→              className="h-8 text-xs bg-orange-600 hover:bg-orange-700 text-white"
+   164→              onClick={() => void save()}
+   165→              disabled={saving}
+   166→            >
+   167→              {saving && <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />}
+   168→              <FilePlus2 className="h-3.5 w-3.5 mr-1.5" /> Create Job Card
+   169→            </Button>
+   170→          </>
+   171→        }
+   172→      />
+   173→
+   174→      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+   175→        <Card className="border shadow-none">
+   176→          <CardHeader className="pb-2">
+   177→            <CardTitle className="text-sm">Customer &amp; Motorcycle</CardTitle>
+   178→          </CardHeader>
+   179→          <CardContent className="space-y-3">
+   180→            <div className="space-y-1">
+   181→              <Label className="text-xs">Customer *</Label>
+   182→              <CustomerPicker value={customer} onChange={setCustomer} />
+   183→            </div>
+   184→
+   185→            {!manual && (
+   186→              <div className="space-y-1">
+   187→                <Label className="text-xs">Motorcycle (from records)</Label>
+   188→                <MotorcyclePicker value={motorcycle} onChange={setMotorcycle} />
+   189→              </div>
+   190→            )}
+   191→
+   192→            <div className="flex items-center gap-2">
+   193→              <Checkbox
+   194→                id="manual-bike"
+   195→                checked={manual}
+   196→                onCheckedChange={(v) => {
+   197→                  setManual(Boolean(v));
+   198→                  if (v) setMotorcycle(null);
+   199→                }}
+   200→              />
+   201→              <Label htmlFor="manual-bike" className="text-xs text-muted-foreground cursor-pointer">
+   202→                Bike not in records? Enter manually
+   203→              </Label>
+   204→            </div>
+   205→
+   206→            {manual && (
+   207→              <div className="grid grid-cols-2 gap-3 rounded-md border bg-slate-50/60 p-3">
+   208→                <div className="space-y-1">
+   209→                  <Label className="text-xs">Brand</Label>
+   210→                  <Input className="h-8 text-sm" value={bikeBrand} onChange={(e) => setBikeBrand(e.target.value)} placeholder="e.g. Honda" />
+   211→                </div>
+   212→                <div className="space-y-1">
+   213→                  <Label className="text-xs">Model</Label>
+   214→                  <Input className="h-8 text-sm" value={bikeModel} onChange={(e) => setBikeModel(e.target.value)} placeholder="e.g. Shine 125" />
+   215→                </div>
+   216→                <div className="space-y-1">
+   217→                  <Label className="text-xs">Color</Label>
+   218→                  <Input className="h-8 text-sm" value={bikeColor} onChange={(e) => setBikeColor(e.target.value)} placeholder="e.g. Black" />
+   219→                </div>
+   220→                <div className="space-y-1">
+   221→                  <Label className="text-xs">Reg Number</Label>
+   222→                  <Input className="h-8 text-sm" value={bikeReg} onChange={(e) => setBikeReg(e.target.value)} placeholder="e.g. GA 02 PA 1234" />
+   223→                </div>
+   224→                <div className="space-y-1">
+   225→                  <Label className="text-xs">Chassis No</Label>
+   226→                  <Input className="h-8 text-sm" value={bikeChassis} onChange={(e) => setBikeChassis(e.target.value)} placeholder="optional" />
+   227→                </div>
+   228→                <div className="space-y-1">
+   229→                  <Label className="text-xs">Engine No</Label>
+   230→                  <Input className="h-8 text-sm" value={bikeEngine} onChange={(e) => setBikeEngine(e.target.value)} placeholder="optional" />
+   231→                </div>
+   232→              </div>
+   233→            )}
+   234→
+   235→            {motorcycle && !manual && (
+   236→              <p className="text-[11px] text-muted-foreground">
+   237→                {bikeLine({ motorcycle })} · {motorcycle.color} · VIN {motorcycle.vin}
+   238→              </p>
+   239→            )}
+   240→          </CardContent>
+   241→        </Card>
+   242→
+   243→        <Card className="border shadow-none">
+   244→          <CardHeader className="pb-2">
+   245→            <CardTitle className="text-sm">Service Details</CardTitle>
+   246→          </CardHeader>
+   247→          <CardContent className="space-y-3">
+   248→            <div className="grid grid-cols-2 gap-3">
+   249→              <div className="space-y-1">
+   250→                <Label className="text-xs">Odometer (km)</Label>
+   251→                <Input type="number" min={0} className="h-8 text-sm" value={odometer} onChange={(e) => setOdometer(e.target.value)} placeholder="e.g. 12450" />
+   252→              </div>
+   253→              <div className="space-y-1">
+   254→                <Label className="text-xs">Date</Label>
+   255→                <Input type="date" className="h-8 text-sm" value={date} onChange={(e) => setDate(e.target.value)} />
+   256→              </div>
+   257→            </div>
+   258→            <div className="space-y-1">
+   259→              <Label className="text-xs">Service Type</Label>
+   260→              <Select value={serviceType} onValueChange={setServiceType}>
+   261→                <SelectTrigger className="h-8 text-xs">
+   262→                  <SelectValue />
+   263→                </SelectTrigger>
+   264→                <SelectContent>
+   265→                  {SERVICE_TYPES.map((s) => (
+   266→                    <SelectItem key={s} value={s} className="text-xs">
+   267→                      {humanize(s)}
+   268→                    </SelectItem>
+   269→                  ))}
+   270→                </SelectContent>
+   271→              </Select>
+   272→            </div>
+   273→            <div className="space-y-1">
+   274→              <Label className="text-xs">Assign Technician</Label>
+   275→              <Select value={technicianId} onValueChange={setTechnicianId}>
+   276→                <SelectTrigger className="h-8 text-xs">
+   277→                  <SelectValue placeholder="Unassigned" />
+   278→                </SelectTrigger>
+   279→                <SelectContent>
+   280→                  <SelectItem value="unassigned" className="text-xs">
+   281→                    Unassigned
+   282→                  </SelectItem>
+   283→                  {(techData?.items ?? []).map((t) => (
+   284→                    <SelectItem key={t.id} value={t.id} className="text-xs">
+   285→                      {t.name}
+   286→                    </SelectItem>
+   287→                  ))}
+   288→                </SelectContent>
+   289→              </Select>
+   290→            </div>
+   291→            <div className="space-y-1">
+   292→              <Label className="text-xs">Customer Reported Problems</Label>
+   293→              <div className="space-y-1.5">
+   294→                {complaints.map((line, idx) => (
+   295→                  <div key={idx} className="flex items-center gap-1.5">
+   296→                    <Input
+   297→                      className="h-8 text-sm"
+   298→                      value={line}
+   299→                      onChange={(e) => setComplaints((prev) => prev.map((l, i) => (i === idx ? e.target.value : l)))}
+   300→                      placeholder="e.g. Chain noise while accelerating"
+   301→                    />
+   302→                    <Button
+   303→                      type="button"
+   304→                      variant="ghost"
+   305→                      size="icon"
+   306→                      className="h-8 w-8 shrink-0 text-red-500 hover:text-red-700 hover:bg-red-50"
+   307→                      aria-label="Remove problem line"
+   308→                      onClick={() => setComplaints((prev) => prev.filter((_, i) => i !== idx))}
+   309→                    >
+   310→                      ×
+   311→                    </Button>
+   312→                  </div>
+   313→                ))}
+   314→                <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={() => setComplaints((prev) => [...prev, ""])}>
+   315→                  + Add another problem
+   316→                </Button>
+   317→              </div>
+   318→            </div>
+   319→            <div className="space-y-1">
+   320→              <Label className="text-xs">Notes (internal)</Label>
+   321→              <Textarea className="text-sm min-h-16" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional remarks for the workshop team" />
+   322→            </div>
+   323→          </CardContent>
+   324→        </Card>
+   325→      </div>
+   326→    </div>
+   327→  );
+   328→}
+   329→
+   330→function historyBack(navigate: (v: "jobcards" | "appointments") => void, appointmentId?: string) {
+   331→  navigate(appointmentId ? "appointments" : "jobcards");
+   332→}
+   333→
+   334→// ===========================================================================
+   335→// Detail view
+   336→// ===========================================================================
+   337→
+   338→function JobCardDetailView({ id }: { id: string }) {
+   339→  const navigate = useNav((s) => s.navigate);
+   340→  const user = useAuth((s) => s.user);
+   341→  const qc = useQueryClient();
+   342→  const canManage = user?.role === "ADMIN" || user?.role === "SERVICE";
+   343→  const seeCost = canViewCost(user);
+   344→
+   345→  const [completeOpen, setCompleteOpen] = useState(false);
+   346→  const [cancelOpen, setCancelOpen] = useState(false);
+   347→  const [payOpen, setPayOpen] = useState(false);
+   348→
+   349→  const { data, isLoading, error } = useQuery({
+   350→    queryKey: ["jobcard", id],
+   351→    queryFn: () => api.get<{ jobCard: JobCardDetail }>(`/api/jobcard-details${qs({ id })}`),
+   352→    enabled: !!id,
+   353→  });
+   354→  const job = data?.jobCard;
+   355→
+   356→  const { data: techData } = useQuery({
+   357→    queryKey: ["technicians"],
+   358→    queryFn: () => api.get<{ items: { id: string; name: string; role: string }[] }>("/api/technicians"),
+   359→    enabled: canManage,
+   360→    retry: false,
+   361→  });
+   362→
+   363→  const invalidate = () => {
+   364→    qc.invalidateQueries({ queryKey: ["jobcard", id] });
+   365→    qc.invalidateQueries({ queryKey: ["jobcards"] });
+   366→  };
+   367→
+   368→  const doPatch = async (payload: Record<string, unknown>, successMsg?: string) => {
+   369→    try {
+   370→      await api.patch(`/api/jobcard-details${qs({ id })}`, payload);
+   371→      invalidate();
+   372→      if (successMsg) toast.success(successMsg);
+   373→      return true;
+   374→    } catch (e) {
+   375→      toast.error(e instanceof Error ? e.message : "Failed to save job card");
+   376→      return false;
+   377→    }
+   378→  };
+   379→
+   380→  const doPost = async (payload: Record<string, unknown>, successMsg?: string) => {
+   381→    try {
+   382→      await api.post(`/api/jobcard-details${qs({ id })}`, payload);
+   383→      invalidate();
+   384→      if (successMsg) toast.success(successMsg);
+   385→      return true;
+   386→    } catch (e) {
+   387→      toast.error(e instanceof Error ? e.message : "Action failed");
+   388→      return false;
+   389→    }
+   390→  };
+   391→
+   392→  const addPart = async (productId: string, quantity: number) => {
+   393→    try {
+   394→      await api.post(`/api/jobcard-details${qs({ id })}`, { action: "add-part", productId, quantity });
+   395→      invalidate();
+   396→      toast.success("Part added to job card");
+   397→    } catch (e) {
+   398→      toast.error(e instanceof Error ? e.message : "Failed to add part");
+   399→    }
+   400→  };
+   401→
+   402→  const removePart = async (partId: string) => {
+   403→    try {
+   404→      await api.post(`/api/jobcard-details${qs({ id })}`, { action: "remove-part", partId });
+   405→      invalidate();
+   406→      toast.success("Part removed");
+   407→    } catch (e) {
+   408→      toast.error(e instanceof Error ? e.message : "Failed to remove part");
+   409→    }
+   410→  };
+   411→
+   412→  if (isLoading) {
+   413→    return <div className="p-6 text-sm text-muted-foreground">Loading job card...</div>;
+   414→  }
+   415→  if (error || !job) {
+   416→    return (
+   417→      <EmptyState
+   418→        icon={Wrench}
+   419→        title="Job card not found"
+   420→        description="The requested job card does not exist."
+   421→        action={
+   422→          <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => navigate("jobcards")}>
+   423→            <ArrowLeft className="h-3.5 w-3.5 mr-1.5" /> Back to job cards
+   424→          </Button>
+   425→        }
+   426→      />
+   427→    );
+   428→  }
+   429→
+   430→  const balance = job.total - job.paidAmount;
+   431→  const status = job.status;
+   432→
+   433→  return (
+   434→    <div>
+   435→      {/* Chrome — hidden when printing */}
+   436→      <div className="no-print">
+   437→        <PageHeader
+   438→          title={`Job Card ${job.number}`}
+   439→          description={`${job.customer?.name ?? "—"} · ${bikeLine(job)} · ${humanize(job.serviceType)}`}
+   440→          onBack={() => navigate("jobcards")}
+   441→          actions={
+   442→            <>
+   443→              <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => window.print()}>
+   444→                <Printer className="h-3.5 w-3.5 mr-1.5" /> Print
+   445→              </Button>
+   446→
+   447→              {canManage && status === "OPEN" && (
+   448→                <Button size="sm" className="h-8 text-xs bg-orange-600 hover:bg-orange-700 text-white" onClick={() => void doPatch({ status: "IN_PROGRESS" }, "Work started")}>
+   449→                  <Play className="h-3.5 w-3.5 mr-1.5" /> Start Work
+   450→                </Button>
+   451→              )}
+   452→              {canManage && status === "IN_PROGRESS" && (
+   453→                <>
+   454→                  <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => void doPatch({ status: "WAITING_PARTS" }, "Marked as waiting for parts")}>
+   455→                    <PauseCircle className="h-3.5 w-3.5 mr-1.5" /> Waiting Parts
+   456→                  </Button>
+   457→                  <Button size="sm" className="h-8 text-xs bg-orange-600 hover:bg-orange-700 text-white" onClick={() => void doPatch({ status: "READY" }, "Marked ready")}>
+   458→                    <CircleCheck className="h-3.5 w-3.5 mr-1.5" /> Mark Ready
+   459→                  </Button>
+   460→                </>
+   461→              )}
+   462→              {canManage && status === "WAITING_PARTS" && (
+   463→                <>
+   464→                  <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => void doPatch({ status: "IN_PROGRESS" }, "Work resumed")}>
+   465→                    <Play className="h-3.5 w-3.5 mr-1.5" /> Resume Work
+   466→                  </Button>
+   467→                  <Button size="sm" className="h-8 text-xs bg-orange-600 hover:bg-orange-700 text-white" onClick={() => void doPatch({ status: "READY" }, "Marked ready")}>
+   468→                    <CircleCheck className="h-3.5 w-3.5 mr-1.5" /> Mark Ready
+   469→                  </Button>
+   470→                </>
+   471→              )}
+   472→              {canManage && status === "READY" && (
+   473→                <Button size="sm" className="h-8 text-xs bg-orange-600 hover:bg-orange-700 text-white" onClick={() => setCompleteOpen(true)}>
+   474→                  <CheckCircle2 className="h-3.5 w-3.5 mr-1.5" /> Complete Job
+   475→                </Button>
+   476→              )}
+   477→              {canManage && (status === "COMPLETED" || status === "DELIVERED") && (
+   478→                <>
+   479→                  {balance > 0.001 && (
+   480→                    <Button size="sm" className="h-8 text-xs bg-orange-600 hover:bg-orange-700 text-white" onClick={() => setPayOpen(true)}>
+   481→                      <Banknote className="h-3.5 w-3.5 mr-1.5" /> Record Payment
+   482→                    </Button>
+   483→                  )}
+   484→                  {status === "COMPLETED" && (
+   485→                    <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => void doPatch({ status: "DELIVERED" }, "Bike delivered to customer")}>
+   486→                      <Truck className="h-3.5 w-3.5 mr-1.5" /> Mark Delivered
+   487→                    </Button>
+   488→                  )}
+   489→                </>
+   490→              )}
+   491→              {canManage && status !== "DELIVERED" && status !== "CANCELLED" && (
+   492→                <Button variant="outline" size="sm" className="h-8 text-xs text-red-600 hover:text-red-700 hover:bg-red-50" onClick={() => setCancelOpen(true)}>
+   493→                  <XCircle className="h-3.5 w-3.5 mr-1.5" /> Cancel Job
+   494→                </Button>
+   495→              )}
+   496→            </>
+   497→          }
+   498→        />
+   499→
+   500→        {canManage && (
+   501→          <div className="flex items-center gap-2 flex-wrap mb-4 -mt-2">
+   502→            <span className="text-xs text-muted-foreground">Technician:</span>
+   503→            <Select
+   504→              value={job.technicianId ?? "unassigned"}
+   505→              onValueChange={(v) => {
+   506→                if (v !== "unassigned") void doPatch({ technicianId: v }, "Technician assigned");
+   507→              }}
+   508→            >
+   509→              <SelectTrigger className="h-8 w-52 text-xs">
+   510→                <SelectValue placeholder="Unassigned" />
+   511→              </SelectTrigger>
+   512→              <SelectContent>
+   513→                <SelectItem value="unassigned" className="text-xs">
+   514→                  Unassigned
+   515→                </SelectItem>
+   516→                {(techData?.items ?? []).map((t) => (
+   517→                  <SelectItem key={t.id} value={t.id} className="text-xs">
+   518→                    {t.name}
+   519→                  </SelectItem>
+   520→                ))}
+   521→              </SelectContent>
+   522→            </Select>
+   523→            <span className="text-[11px] text-muted-foreground hidden sm:inline">
+   524→              Workflow: Open → In Progress → Waiting Parts / Ready → Completed → Delivered
+   525→            </span>
+   526→          </div>
+   527→        )}
+   528→      </div>
+   529→
+   530→      {/* Printable job sheet */}
+   531→      <JobSheetDocument job={job} canSeeCost={seeCost} onPatch={(p) => doPatch(p)} onAddPart={addPart} onRemovePart={removePart} />
+   532→
+   533→      {/* Complete confirmation */}
+   534→      <ConfirmDialog
+   535→        open={completeOpen}
+   536→        onOpenChange={setCompleteOpen}
+   537→        title="Complete this job?"
+   538→        description={`Completing ${job.number} will deduct all reserved spare parts from stock (${job.parts.filter((p) => !p.deducted).length} line(s) pending). Make sure all work is finished and parts are fitted. The linked appointment will also be marked completed.`}
+   539→        confirmLabel="Complete Job"
+   540→        loading={false}
+   541→        onConfirm={async () => {
+   542→          setCompleteOpen(false);
+   543→          await doPatch({ status: "COMPLETED" }, "Job completed — parts deducted from stock");
+   544→        }}
+   545→      />
+   546→
+   547→      {/* Cancel confirmation */}
+   548→      <ConfirmDialog
+   549→        open={cancelOpen}
+   550→        onOpenChange={setCancelOpen}
+   551→        title="Cancel this job?"
+   552→        description={`This will cancel job card ${job.number}. If the job was created from an appointment, the appointment will move back to Scheduled.`}
+   553→        confirmLabel="Cancel Job"
+   554→        destructive
+   555→        onConfirm={async () => {
+   556→          setCancelOpen(false);
+   557→          await doPost({ action: "cancel" }, "Job card cancelled");
+   558→        }}
+   559→      />
+   560→
+   561→      {/* Record payment */}
+   562→      <PaymentDialog
+   563→        open={payOpen}
+   564→        onOpenChange={setPayOpen}
+   565→        balance={balance}
+   566→        onSubmit={async (amount, method, reference) => {
+   567→          const ok = await doPost({ action: "record-payment", amount, method, reference }, "Payment recorded");
+   568→          if (ok) setPayOpen(false);
+   569→        }}
+   570→      />
+   571→    </div>
+   572→  );
+   573→}
+   574→
+   575→function PaymentDialog({
+   576→  open,
+   577→  onOpenChange,
+   578→  balance,
+   579→  onSubmit,
+   580→}: {
+   581→  open: boolean;
+   582→  onOpenChange: (o: boolean) => void;
+   583→  balance: number;
+   584→  onSubmit: (amount: number, method: string, reference: string) => Promise<void>;
+   585→}) {
+   586→  const [amount, setAmount] = useState("");
+   587→  const [method, setMethod] = useState<string>("CASH");
+   588→  const [reference, setReference] = useState("");
+   589→  const [busy, setBusy] = useState(false);
+   590→
+   591→  useEffect(() => {
+   592→    if (open) {
+   593→      setAmount(balance > 0 ? String(Math.round(balance * 100) / 100) : "");
+   594→      setMethod("CASH");
+   595→      setReference("");
+   596→    }
+   597→  }, [open, balance]);
+   598→
+   599→  const submit = async () => {
+   600→    const amt = Number(amount);
+   601→    if (!Number.isFinite(amt) || amt <= 0) {
+   602→      toast.error("Enter a valid payment amount");
+   603→      return;
+   604→    }
+   605→    if (amt > balance + 0.001) {
+   606→      toast.error(`Amount exceeds balance due (${formatNPR(balance)})`);
+   607→      return;
+   608→    }
+   609→    setBusy(true);
+   610→    try {
+   611→      await onSubmit(amt, method, reference.trim());
+   612→    } finally {
+   613→      setBusy(false);
+   614→    }
+   615→  };
+   616→
+   617→  return (
+   618→    <Dialog open={open} onOpenChange={onOpenChange}>
+   619→      <DialogContent className="sm:max-w-sm">
+   620→        <DialogHeader>
+   621→          <DialogTitle className="text-base">Record Payment</DialogTitle>
+   622→        </DialogHeader>
+   623→        <div className="space-y-3">
+   624→          <div className="flex items-center justify-between text-xs rounded-md border bg-slate-50 px-3 py-2">
+   625→            <span className="text-muted-foreground">Balance due</span>
+   626→            <span className="font-semibold tabular-nums">{formatNPR(balance)}</span>
+   627→          </div>
+   628→          <div className="grid grid-cols-2 gap-3">
+   629→            <div className="space-y-1">
+   630→              <Label className="text-xs">Amount (Rs.) *</Label>
+   631→              <Input type="number" min={0} className="h-8 text-sm" value={amount} onChange={(e) => setAmount(e.target.value)} />
+   632→            </div>
+   633→            <div className="space-y-1">
+   634→              <Label className="text-xs">Method</Label>
+   635→              <Select value={method} onValueChange={setMethod}>
+   636→                <SelectTrigger className="h-8 text-xs">
+   637→                  <SelectValue />
+   638→                </SelectTrigger>
+   639→                <SelectContent>
+   640→                  {PAYMENT_METHODS.map((m) => (
+   641→                    <SelectItem key={m} value={m} className="text-xs">
+   642→                      {humanize(m)}
+   643→                    </SelectItem>
+   644→                  ))}
+   645→                </SelectContent>
+   646→              </Select>
+   647→            </div>
+   648→          </div>
+   649→          <div className="space-y-1">
+   650→            <Label className="text-xs">Reference</Label>
+   651→            <Input className="h-8 text-sm" value={reference} onChange={(e) => setReference(e.target.value)} placeholder="e.g. Receipt / txn no." />
+   652→          </div>
+   653→        </div>
+   654→        <DialogFooter className="gap-2">
+   655→          <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => onOpenChange(false)} disabled={busy}>
+   656→            Cancel
+   657→          </Button>
+   658→          <Button size="sm" className="h-8 text-xs bg-orange-600 hover:bg-orange-700 text-white" onClick={() => void submit()} disabled={busy}>
+   659→            {busy && <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />} Record Payment
+   660→          </Button>
+   661→        </DialogFooter>
+   662→      </DialogContent>
+   663→    </Dialog>
+   664→  );
+   665→}
+   666→

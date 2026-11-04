@@ -1,0 +1,666 @@
+     1→"use client";
+     2→
+     3→// ADMIN MODULE — Reports (Sales | Inventory | Service | Customers)
+     4→import { useState } from "react";
+     5→import { useQuery } from "@tanstack/react-query";
+     6→import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
+     7→import { api, qs } from "@/lib/api";
+     8→import { useAuth, useNav } from "@/lib/store";
+     9→import { formatNPR, formatDate, humanize } from "@/lib/format";
+    10→import { DataTable } from "@/components/shared/data-table";
+    11→import { StatusBadge } from "@/components/shared/status-badge";
+    12→import { StatCard } from "@/components/shared/stat-card";
+    13→import { PageHeader } from "@/components/shared/page-header";
+    14→import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+    15→import { Button } from "@/components/ui/button";
+    16→import { Input } from "@/components/ui/input";
+    17→import { Badge } from "@/components/ui/badge";
+    18→import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+    19→import {
+    20→  Receipt,
+    21→  Wallet,
+    22→  Percent,
+    23→  AlertTriangle,
+    24→  Package,
+    25→  TrendingUp,
+    26→  Wrench,
+    27→  Users,
+    28→  UserPlus,
+    29→  RefreshCw,
+    30→  ClipboardList,
+    31→} from "lucide-react";
+    32→
+    33→// ---------- helpers ----------
+    34→
+    35→function todayISO(): string {
+    36→  const ktm = new Date(Date.now() + 5.75 * 60 * 60 * 1000);
+    37→  return ktm.toISOString().slice(0, 10);
+    38→}
+    39→
+    40→function monthStartISO(): string {
+    41→  const ktm = new Date(Date.now() + 5.75 * 60 * 60 * 1000);
+    42→  return `${ktm.getUTCFullYear()}-${String(ktm.getUTCMonth() + 1).padStart(2, "0")}-01`;
+    43→}
+    44→
+    45→function monthLabel(key: string): string {
+    46→  const [y, m] = key.split("-").map(Number);
+    47→  if (!y || !m) return key;
+    48→  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-GB", { month: "short", year: "2-digit", timeZone: "UTC" });
+    49→}
+    50→
+    51→function compactNPR(v: number): string {
+    52→  const n = Math.abs(v);
+    53→  if (n >= 10000000) return (n / 10000000).toFixed(1).replace(/\.0$/, "") + "Cr";
+    54→  if (n >= 100000) return (n / 100000).toFixed(1).replace(/\.0$/, "") + "L";
+    55→  if (n >= 1000) return (n / 1000).toFixed(0) + "K";
+    56→  return String(Math.round(n));
+    57→}
+    58→
+    59→function ReportCard({ title, children }: { title: string; children: React.ReactNode }) {
+    60→  return (
+    61→    <Card className="border shadow-none">
+    62→      <CardHeader className="pb-2">
+    63→        <CardTitle className="text-sm">{title}</CardTitle>
+    64→      </CardHeader>
+    65→      <CardContent>{children}</CardContent>
+    66→    </Card>
+    67→  );
+    68→}
+    69→
+    70→// ---------- types ----------
+    71→
+    72→interface SalesRow {
+    73→  id: string;
+    74→  number: string;
+    75→  date: string;
+    76→  customerName: string;
+    77→  type: string;
+    78→  total: number;
+    79→  paidAmount: number;
+    80→  paymentStatus: string;
+    81→  status: string;
+    82→  userName?: string | null;
+    83→}
+    84→
+    85→interface SalesReport {
+    86→  summary: { count: number; revenue: number; discounts: number; tax: number; outstanding: number };
+    87→  byDay: { date: string; total: number; count: number }[];
+    88→  byCategory: { category: string; total: number }[];
+    89→  byEmployee: { userName: string; total: number; count: number }[];
+    90→  byPaymentMethod: { method: string; amount: number; count: number }[];
+    91→  rows: SalesRow[];
+    92→}
+    93→
+    94→interface InvRow {
+    95→  id: string;
+    96→  name: string;
+    97→  sku: string;
+    98→  category: string;
+    99→  brand?: string | null;
+   100→  stock: number;
+   101→  minStock: number;
+   102→  stockStatus: string;
+   103→  sellingPrice: number;
+   104→  costPrice?: number;
+   105→  stockValue?: number;
+   106→}
+   107→
+   108→interface InventoryReport {
+   109→  valuation: { totalStockValue: number; totalRetailValue: number } | null;
+   110→  rows: InvRow[];
+   111→  lowStock: InvRow[];
+   112→  outOfStock: InvRow[];
+   113→  purchaseSummary: { count: number; total: number } | null;
+   114→  movementsSummary: { type: string; count: number }[];
+   115→}
+   116→
+   117→interface JobRow {
+   118→  id: string;
+   119→  number: string;
+   120→  date: string;
+   121→  customerName: string;
+   122→  bike: string;
+   123→  serviceType: string;
+   124→  technicianName: string;
+   125→  status: string;
+   126→  total: number;
+   127→}
+   128→
+   129→interface ServiceReport {
+   130→  summary: { totalJobs: number; completed: number; pending: number; revenue: number; laborRevenue: number };
+   131→  byTechnician: { technicianName: string; jobs: number; completed: number; revenue: number }[];
+   132→  byStatus: { status: string; count: number }[];
+   133→  partsConsumed: { name: string; sku: string; qty: number; revenue: number }[];
+   134→  rows: JobRow[];
+   135→}
+   136→
+   137→interface CustStat {
+   138→  name: string;
+   139→  phone: string;
+   140→  purchases: number;
+   141→  totalSpent: number;
+   142→}
+   143→
+   144→interface CustomersReport {
+   145→  summary: { total: number; newInRange: number };
+   146→  newByMonth: { month: string; count: number }[];
+   147→  repeatCustomers: CustStat[];
+   148→  topCustomers: CustStat[];
+   149→  serviceFrequency: { name: string; visits: number; lastVisit?: string | null }[];
+   150→}
+   151→
+   152→function useReport<T>(type: string, from: string, to: string) {
+   153→  return useQuery<T>({
+   154→    queryKey: ["reports", type, from, to],
+   155→    queryFn: () => api.get<T>(`/api/reports${qs({ type, from, to })}`),
+   156→    enabled: !!from && !!to,
+   157→  });
+   158→}
+   159→
+   160→function useNavigate2() {
+   161→  return useNav((s) => s.navigate);
+   162→}
+   163→
+   164→// ---------- Sales tab ----------
+   165→
+   166→function SalesTab({ from, to }: { from: string; to: string }) {
+   167→  const navigate = useNavigate2();
+   168→  const { data, isLoading } = useReport<SalesReport>("sales", from, to);
+   169→
+   170→  return (
+   171→    <div className="space-y-4">
+   172→      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+   173→        <StatCard label="Revenue" value={formatNPR(data?.summary?.revenue ?? 0)} icon={TrendingUp} tone="brand" hint="Completed invoices" />
+   174→        <StatCard label="Invoices" value={data?.summary?.count ?? 0} icon={Receipt} hint="In selected range" />
+   175→        <StatCard label="Discounts" value={formatNPR(data?.summary?.discounts ?? 0)} icon={Percent} tone="warning" />
+   176→        <StatCard
+   177→          label="Outstanding"
+   178→          value={formatNPR(data?.summary?.outstanding ?? 0)}
+   179→          icon={Wallet}
+   180→          tone={(data?.summary?.outstanding ?? 0) > 0 ? "danger" : "success"}
+   181→          hint={`Tax collected ${formatNPR(data?.summary?.tax ?? 0)}`}
+   182→        />
+   183→      </div>
+   184→
+   185→      <div className="grid lg:grid-cols-3 gap-3">
+   186→        <ReportCard title="By Category">
+   187→          {(data?.byCategory ?? []).length === 0 ? (
+   188→            <p className="text-xs text-muted-foreground py-4 text-center">No data in range</p>
+   189→          ) : (
+   190→            <div className="space-y-2">
+   191→              {(data?.byCategory ?? []).map((c) => (
+   192→                <div key={c.category} className="flex items-center justify-between text-xs">
+   193→                  <span className="text-slate-700">{humanize(c.category)}</span>
+   194→                  <span className="font-medium tabular-nums">{formatNPR(c.total)}</span>
+   195→                </div>
+   196→              ))}
+   197→            </div>
+   198→          )}
+   199→        </ReportCard>
+   200→        <ReportCard title="By Employee">
+   201→          {(data?.byEmployee ?? []).length === 0 ? (
+   202→            <p className="text-xs text-muted-foreground py-4 text-center">No data in range</p>
+   203→          ) : (
+   204→            <div className="space-y-2">
+   205→              {(data?.byEmployee ?? []).map((e) => (
+   206→                <div key={e.userName} className="flex items-center justify-between text-xs gap-2">
+   207→                  <span className="text-slate-700 truncate">{e.userName}</span>
+   208→                  <span className="shrink-0">
+   209→                    <span className="font-medium tabular-nums">{formatNPR(e.total)}</span>
+   210→                    <span className="text-muted-foreground"> · {e.count}</span>
+   211→                  </span>
+   212→                </div>
+   213→              ))}
+   214→            </div>
+   215→          )}
+   216→        </ReportCard>
+   217→        <ReportCard title="By Payment Method">
+   218→          {(data?.byPaymentMethod ?? []).length === 0 ? (
+   219→            <p className="text-xs text-muted-foreground py-4 text-center">No payments in range</p>
+   220→          ) : (
+   221→            <div className="space-y-2">
+   222→              {(data?.byPaymentMethod ?? []).map((p) => (
+   223→                <div key={p.method} className="flex items-center justify-between text-xs gap-2">
+   224→                  <span className="text-slate-700">{humanize(p.method)}</span>
+   225→                  <span className="shrink-0">
+   226→                    <span className="font-medium tabular-nums">{formatNPR(p.amount)}</span>
+   227→                    <span className="text-muted-foreground"> · {p.count}</span>
+   228→                  </span>
+   229→                </div>
+   230→              ))}
+   231→            </div>
+   232→          )}
+   233→        </ReportCard>
+   234→      </div>
+   235→
+   236→      <ReportCard title="Daily Revenue">
+   237→        {(data?.byDay ?? []).length === 0 ? (
+   238→          <p className="text-xs text-muted-foreground py-4 text-center">No sales in range</p>
+   239→        ) : (
+   240→          <div className="h-56 w-full">
+   241→            <ResponsiveContainer width="100%" height="100%">
+   242→              <BarChart data={data?.byDay ?? []} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
+   243→                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+   244→                <XAxis dataKey="date" tick={{ fontSize: 10, fill: "#64748b" }} axisLine={false} tickLine={false} tickFormatter={(v: string) => v.slice(5)} />
+   245→                <YAxis tick={{ fontSize: 10, fill: "#64748b" }} axisLine={false} tickLine={false} tickFormatter={(v: number) => compactNPR(v)} width={44} />
+   246→                <Tooltip formatter={(v) => formatNPR(Number(v))} contentStyle={{ fontSize: 12, borderRadius: 8 }} />
+   247→                <Bar dataKey="total" fill="#ea580c" radius={[3, 3, 0, 0]} maxBarSize={24} />
+   248→              </BarChart>
+   249→            </ResponsiveContainer>
+   250→          </div>
+   251→        )}
+   252→      </ReportCard>
+   253→
+   254→      <div>
+   255→        <h3 className="text-sm font-semibold mb-2">Invoices</h3>
+   256→        <DataTable<SalesRow>
+   257→          columns={[
+   258→            { key: "number", header: "Invoice", render: (r) => <span className="font-medium text-slate-800">{r.number}</span> },
+   259→            { key: "date", header: "Date", render: (r) => <span className="text-xs">{formatDate(r.date)}</span> },
+   260→            { key: "customerName", header: "Customer" },
+   261→            { key: "type", header: "Type", render: (r) => <Badge variant="outline" className="text-[11px]">{humanize(r.type)}</Badge> },
+   262→            { key: "total", header: "Total", className: "text-right", render: (r) => <span className="tabular-nums font-medium">{formatNPR(r.total)}</span> },
+   263→            {
+   264→              key: "balance",
+   265→              header: "Balance",
+   266→              className: "text-right",
+   267→              render: (r) => {
+   268→                const bal = r.total - r.paidAmount;
+   269→                return <span className={`tabular-nums ${bal > 0 ? "text-red-600 font-medium" : "text-muted-foreground"}`}>{formatNPR(Math.max(0, bal))}</span>;
+   270→              },
+   271→            },
+   272→            { key: "paymentStatus", header: "Payment", render: (r) => <StatusBadge value={r.paymentStatus} /> },
+   273→            { key: "status", header: "Status", render: (r) => <StatusBadge value={r.status} /> },
+   274→            { key: "userName", header: "Staff", render: (r) => <span className="text-xs">{r.userName ?? "—"}</span> },
+   275→          ]}
+   276→          rows={data?.rows ?? []}
+   277→          loading={isLoading}
+   278→          searchable
+   279→          searchPlaceholder="Search invoices..."
+   280→          pageSize={10}
+   281→          onRowClick={(r) => navigate("invoice-details", { id: r.id })}
+   282→        />
+   283→      </div>
+   284→    </div>
+   285→  );
+   286→}
+   287→
+   288→// ---------- Inventory tab ----------
+   289→
+   290→function InventoryTab({ from, to }: { from: string; to: string }) {
+   291→  const user = useAuth((s) => s.user);
+   292→  const navigate = useNavigate2();
+   293→  const showCost = user?.role !== "SALES";
+   294→  const { data, isLoading } = useReport<InventoryReport>("inventory", from, to);
+   295→
+   296→  return (
+   297→    <div className="space-y-4">
+   298→      {data?.valuation && (
+   299→        <div className="grid grid-cols-2 gap-3">
+   300→          <StatCard label="Stock Value (at cost)" value={formatNPR(data.valuation.totalStockValue)} icon={Package} tone="brand" hint="Active products only" />
+   301→          <StatCard label="Retail Value" value={formatNPR(data.valuation.totalRetailValue)} icon={TrendingUp} tone="success" hint="At selling price" />
+   302→        </div>
+   303→      )}
+   304→
+   305→      <div>
+   306→        <h3 className="text-sm font-semibold mb-2">Products</h3>
+   307→        <DataTable<InvRow>
+   308→          columns={[
+   309→            {
+   310→              key: "name",
+   311→              header: "Product",
+   312→              render: (r) => (
+   313→                <div>
+   314→                  <p className="font-medium text-slate-800">{r.name}</p>
+   315→                  <p className="text-[11px] text-muted-foreground font-mono">{r.sku}</p>
+   316→                </div>
+   317→              ),
+   318→            },
+   319→            { key: "category", header: "Category", render: (r) => <Badge variant="outline" className="text-[11px]">{humanize(r.category)}</Badge> },
+   320→            { key: "brand", header: "Brand", render: (r) => <span className="text-xs">{r.brand ?? "—"}</span> },
+   321→            { key: "stock", header: "Stock", className: "text-center", render: (r) => <span className="tabular-nums font-medium">{r.stock}</span> },
+   322→            { key: "minStock", header: "Min", className: "text-center", render: (r) => <span className="tabular-nums text-xs text-muted-foreground">{r.minStock}</span> },
+   323→            { key: "stockStatus", header: "Status", render: (r) => <StatusBadge value={r.stockStatus} /> },
+   324→            ...(showCost
+   325→              ? [
+   326→                  {
+   327→                    key: "costPrice",
+   328→                    header: "Cost",
+   329→                    className: "text-right",
+   330→                    render: (r: InvRow) => <span className="tabular-nums text-xs">{formatNPR(r.costPrice ?? 0)}</span>,
+   331→                  },
+   332→                  {
+   333→                    key: "stockValue",
+   334→                    header: "Stock Value",
+   335→                    className: "text-right",
+   336→                    render: (r: InvRow) => <span className="tabular-nums text-xs">{formatNPR(r.stockValue ?? 0)}</span>,
+   337→                  },
+   338→                ]
+   339→              : []),
+   340→            { key: "sellingPrice", header: "Price", className: "text-right", render: (r) => <span className="tabular-nums text-xs">{formatNPR(r.sellingPrice)}</span> },
+   341→          ]}
+   342→          rows={data?.rows ?? []}
+   343→          loading={isLoading}
+   344→          searchable
+   345→          searchPlaceholder="Search products..."
+   346→          pageSize={10}
+   347→          onRowClick={(r) => navigate("product-details", { id: r.id })}
+   348→        />
+   349→      </div>
+   350→
+   351→      <div className="grid lg:grid-cols-2 gap-3">
+   352→        <ReportCard title={`Low Stock (${data?.lowStock?.length ?? 0})`}>
+   353→          {(data?.lowStock ?? []).length === 0 ? (
+   354→            <p className="text-xs text-muted-foreground py-4 text-center">No low stock items</p>
+   355→          ) : (
+   356→            <div className="max-h-64 overflow-y-auto [scrollbar-width:thin] divide-y">
+   357→              {(data?.lowStock ?? []).map((r) => (
+   358→                <button
+   359→                  key={r.id}
+   360→                  className="w-full text-left py-2 flex items-center gap-2 hover:bg-slate-50 rounded px-1 min-h-[44px]"
+   361→                  onClick={() => navigate("product-details", { id: r.id })}
+   362→                >
+   363→                  <AlertTriangle className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+   364→                  <span className="text-xs truncate flex-1">{r.name}</span>
+   365→                  <span className="text-[11px] tabular-nums shrink-0">
+   366→                    <span className="text-amber-600 font-semibold">{r.stock}</span>
+   367→                    <span className="text-muted-foreground"> / {r.minStock}</span>
+   368→                  </span>
+   369→                </button>
+   370→              ))}
+   371→            </div>
+   372→          )}
+   373→        </ReportCard>
+   374→        <ReportCard title={`Out of Stock (${data?.outOfStock?.length ?? 0})`}>
+   375→          {(data?.outOfStock ?? []).length === 0 ? (
+   376→            <p className="text-xs text-muted-foreground py-4 text-center">Everything is in stock</p>
+   377→          ) : (
+   378→            <div className="max-h-64 overflow-y-auto [scrollbar-width:thin] divide-y">
+   379→              {(data?.outOfStock ?? []).map((r) => (
+   380→                <button
+   381→                  key={r.id}
+   382→                  className="w-full text-left py-2 flex items-center gap-2 hover:bg-slate-50 rounded px-1 min-h-[44px]"
+   383→                  onClick={() => navigate("product-details", { id: r.id })}
+   384→                >
+   385→                  <Package className="h-3.5 w-3.5 text-red-500 shrink-0" />
+   386→                  <span className="text-xs truncate flex-1">{r.name}</span>
+   387→                  <span className="text-[11px] font-mono text-muted-foreground shrink-0">{r.sku}</span>
+   388→                </button>
+   389→              ))}
+   390→            </div>
+   391→          )}
+   392→        </ReportCard>
+   393→      </div>
+   394→
+   395→      <div className="flex flex-wrap items-center gap-2">
+   396→        <span className="text-xs font-medium text-muted-foreground mr-1">Movements in range:</span>
+   397→        {(data?.movementsSummary ?? []).length === 0 ? (
+   398→          <span className="text-xs text-muted-foreground">none</span>
+   399→        ) : (
+   400→          (data?.movementsSummary ?? []).map((m) => (
+   401→            <Badge key={m.type} variant="outline" className="text-[11px]">
+   402→              {humanize(m.type)}: {m.count}
+   403→            </Badge>
+   404→          ))
+   405→        )}
+   406→        {data?.purchaseSummary && (
+   407→          <Badge variant="outline" className="text-[11px] bg-slate-50">
+   408→            Purchases: {data.purchaseSummary.count} ({formatNPR(data.purchaseSummary.total)})
+   409→          </Badge>
+   410→        )}
+   411→      </div>
+   412→    </div>
+   413→  );
+   414→}
+   415→
+   416→// ---------- Service tab ----------
+   417→
+   418→function ServiceTab({ from, to }: { from: string; to: string }) {
+   419→  const navigate = useNavigate2();
+   420→  const { data, isLoading } = useReport<ServiceReport>("service", from, to);
+   421→  const partsRevenue = (data?.summary?.revenue ?? 0) - (data?.summary?.laborRevenue ?? 0);
+   422→
+   423→  return (
+   424→    <div className="space-y-4">
+   425→      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+   426→        <StatCard label="Total Jobs" value={data?.summary?.totalJobs ?? 0} icon={ClipboardList} hint={`${data?.summary?.pending ?? 0} pending`} />
+   427→        <StatCard label="Completed" value={data?.summary?.completed ?? 0} icon={Wrench} tone="success" />
+   428→        <StatCard label="Labor Revenue" value={formatNPR(data?.summary?.laborRevenue ?? 0)} icon={TrendingUp} tone="brand" />
+   429→        <StatCard label="Parts Revenue" value={formatNPR(partsRevenue)} icon={Package} hint={`Total ${formatNPR(data?.summary?.revenue ?? 0)}`} />
+   430→      </div>
+   431→
+   432→      <div className="grid lg:grid-cols-2 gap-3">
+   433→        <ReportCard title="By Technician">
+   434→          {(data?.byTechnician ?? []).length === 0 ? (
+   435→            <p className="text-xs text-muted-foreground py-4 text-center">No jobs in range</p>
+   436→          ) : (
+   437→            <div className="space-y-2">
+   438→              {(data?.byTechnician ?? []).map((t) => (
+   439→                <div key={t.technicianName} className="flex items-center justify-between text-xs gap-2">
+   440→                  <span className="text-slate-700 truncate">{t.technicianName}</span>
+   441→                  <span className="shrink-0">
+   442→                    <span className="font-medium tabular-nums">{formatNPR(t.revenue)}</span>
+   443→                    <span className="text-muted-foreground"> · {t.completed}/{t.jobs} done</span>
+   444→                  </span>
+   445→                </div>
+   446→              ))}
+   447→            </div>
+   448→          )}
+   449→        </ReportCard>
+   450→        <ReportCard title="Parts Consumed">
+   451→          {(data?.partsConsumed ?? []).length === 0 ? (
+   452→            <p className="text-xs text-muted-foreground py-4 text-center">No parts used in range</p>
+   453→          ) : (
+   454→            <div className="max-h-64 overflow-y-auto [scrollbar-width:thin] divide-y">
+   455→              {(data?.partsConsumed ?? []).map((p, i) => (
+   456→                <div key={p.sku + i} className="py-2 flex items-center gap-2">
+   457→                  <div className="min-w-0 flex-1">
+   458→                    <p className="text-xs font-medium text-slate-800 truncate">{p.name}</p>
+   459→                    <p className="text-[11px] text-muted-foreground font-mono">{p.sku}</p>
+   460→                  </div>
+   461→                  <span className="text-[11px] text-muted-foreground shrink-0">×{p.qty}</span>
+   462→                  <span className="text-xs font-medium tabular-nums shrink-0">{formatNPR(p.revenue)}</span>
+   463→                </div>
+   464→              ))}
+   465→            </div>
+   466→          )}
+   467→        </ReportCard>
+   468→      </div>
+   469→
+   470→      <div className="flex flex-wrap items-center gap-2">
+   471→        <span className="text-xs font-medium text-muted-foreground mr-1">By status:</span>
+   472→        {(data?.byStatus ?? []).map((s) => (
+   473→          <Badge key={s.status} variant="outline" className="text-[11px]">
+   474→            {humanize(s.status)}: {s.count}
+   475→          </Badge>
+   476→        ))}
+   477→      </div>
+   478→
+   479→      <div>
+   480→        <h3 className="text-sm font-semibold mb-2">Job Cards</h3>
+   481→        <DataTable<JobRow>
+   482→          columns={[
+   483→            { key: "number", header: "Job Card", render: (r) => <span className="font-medium text-slate-800">{r.number}</span> },
+   484→            { key: "date", header: "Date", render: (r) => <span className="text-xs">{formatDate(r.date)}</span> },
+   485→            { key: "customerName", header: "Customer" },
+   486→            { key: "bike", header: "Bike", render: (r) => <span className="text-xs">{r.bike}</span> },
+   487→            { key: "serviceType", header: "Service", render: (r) => <span className="text-xs">{humanize(r.serviceType)}</span> },
+   488→            { key: "technicianName", header: "Technician", render: (r) => <span className="text-xs">{r.technicianName}</span> },
+   489→            { key: "status", header: "Status", render: (r) => <StatusBadge value={r.status} /> },
+   490→            { key: "total", header: "Total", className: "text-right", render: (r) => <span className="tabular-nums font-medium">{formatNPR(r.total)}</span> },
+   491→          ]}
+   492→          rows={data?.rows ?? []}
+   493→          loading={isLoading}
+   494→          searchable
+   495→          searchPlaceholder="Search job cards..."
+   496→          pageSize={10}
+   497→          onRowClick={(r) => navigate("jobcard-details", { id: r.id })}
+   498→        />
+   499→      </div>
+   500→    </div>
+   501→  );
+   502→}
+   503→
+   504→// ---------- Customers tab ----------
+   505→
+   506→function CustomersTab({ from, to }: { from: string; to: string }) {
+   507→  const { data, isLoading } = useReport<CustomersReport>("customers", from, to);
+   508→  const monthly = (data?.newByMonth ?? []).map((m) => ({ ...m, label: monthLabel(m.month) }));
+   509→
+   510→  return (
+   511→    <div className="space-y-4">
+   512→      <div className="grid grid-cols-2 gap-3">
+   513→        <StatCard label="Total Customers" value={data?.summary?.total ?? 0} icon={Users} />
+   514→        <StatCard label="New in Range" value={data?.summary?.newInRange ?? 0} icon={UserPlus} tone="brand" />
+   515→      </div>
+   516→
+   517→      <div className="grid lg:grid-cols-2 gap-3">
+   518→        <ReportCard title="New Customers by Month">
+   519→          {(data?.newByMonth ?? []).length === 0 ? (
+   520→            <p className="text-xs text-muted-foreground py-4 text-center">No data</p>
+   521→          ) : (
+   522→            <div className="h-48 w-full">
+   523→              <ResponsiveContainer width="100%" height="100%">
+   524→                <BarChart data={monthly} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
+   525→                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+   526→                  <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#64748b" }} axisLine={false} tickLine={false} />
+   527→                  <YAxis tick={{ fontSize: 10, fill: "#64748b" }} axisLine={false} tickLine={false} width={26} allowDecimals={false} />
+   528→                  <Tooltip contentStyle={{ fontSize: 12, borderRadius: 8 }} />
+   529→                  <Bar dataKey="count" fill="#ea580c" radius={[3, 3, 0, 0]} maxBarSize={32} name="New customers" />
+   530→                </BarChart>
+   531→              </ResponsiveContainer>
+   532→            </div>
+   533→          )}
+   534→        </ReportCard>
+   535→        <ReportCard title="Service Frequency (2+ visits)">
+   536→          {(data?.serviceFrequency ?? []).length === 0 ? (
+   537→            <p className="text-xs text-muted-foreground py-4 text-center">No repeat service customers yet</p>
+   538→          ) : (
+   539→            <div className="max-h-56 overflow-y-auto [scrollbar-width:thin] divide-y">
+   540→              {(data?.serviceFrequency ?? []).map((c, i) => (
+   541→                <div key={c.name + i} className="py-2 flex items-center gap-2">
+   542→                  <div className="min-w-0 flex-1">
+   543→                    <p className="text-xs font-medium text-slate-800 truncate">{c.name}</p>
+   544→                    <p className="text-[11px] text-muted-foreground">Last visit {formatDate(c.lastVisit ?? null)}</p>
+   545→                  </div>
+   546→                  <Badge variant="outline" className="text-[11px] shrink-0">
+   547→                    {c.visits} visits
+   548→                  </Badge>
+   549→                </div>
+   550→              ))}
+   551→            </div>
+   552→          )}
+   553→        </ReportCard>
+   554→      </div>
+   555→
+   556→      <div className="grid lg:grid-cols-2 gap-3">
+   557→        <div>
+   558→          <h3 className="text-sm font-semibold mb-2">Top Customers by Spend</h3>
+   559→          <DataTable<CustStat>
+   560→            columns={[
+   561→              {
+   562→                key: "name",
+   563→                header: "Customer",
+   564→                render: (r) => (
+   565→                  <div>
+   566→                    <p className="font-medium text-slate-800">{r.name}</p>
+   567→                    <p className="text-[11px] text-muted-foreground font-mono">+977 {r.phone}</p>
+   568→                  </div>
+   569→                ),
+   570→              },
+   571→              { key: "purchases", header: "Purchases", className: "text-center", render: (r) => <Badge variant="outline" className="text-[11px]">{r.purchases}</Badge> },
+   572→              { key: "totalSpent", header: "Total Spent", className: "text-right", render: (r) => <span className="tabular-nums font-medium">{formatNPR(r.totalSpent)}</span> },
+   573→            ]}
+   574→            rows={data?.topCustomers ?? []}
+   575→            loading={isLoading}
+   576→            pageSize={10}
+   577→            emptyMessage="No customer purchases yet"
+   578→          />
+   579→        </div>
+   580→        <div>
+   581→          <h3 className="text-sm font-semibold mb-2">Repeat Customers (2+ purchases)</h3>
+   582→          <DataTable<CustStat>
+   583→            columns={[
+   584→              {
+   585→                key: "name",
+   586→                header: "Customer",
+   587→                render: (r) => (
+   588→                  <div>
+   589→                    <p className="font-medium text-slate-800">{r.name}</p>
+   590→                    <p className="text-[11px] text-muted-foreground font-mono">+977 {r.phone}</p>
+   591→                  </div>
+   592→                ),
+   593→              },
+   594→              { key: "purchases", header: "Purchases", className: "text-center", render: (r) => <Badge variant="outline" className="text-[11px]">{r.purchases}</Badge> },
+   595→              { key: "totalSpent", header: "Total Spent", className: "text-right", render: (r) => <span className="tabular-nums font-medium">{formatNPR(r.totalSpent)}</span> },
+   596→            ]}
+   597→            rows={data?.repeatCustomers ?? []}
+   598→            loading={isLoading}
+   599→            pageSize={10}
+   600→            emptyMessage="No repeat customers yet"
+   601→          />
+   602→        </div>
+   603→      </div>
+   604→    </div>
+   605→  );
+   606→}
+   607→
+   608→// ---------- root ----------
+   609→
+   610→export function ReportsView() {
+   611→  const [tab, setTab] = useState("sales");
+   612→  const [from, setFrom] = useState(monthStartISO);
+   613→  const [to, setTo] = useState(todayISO);
+   614→  const user = useAuth((s) => s.user);
+   615→
+   616→  return (
+   617→    <div>
+   618→      <PageHeader
+   619→        title="Reports"
+   620→        description={`Business reports · ${formatDate(from)} → ${formatDate(to)} · Nepal Time`}
+   621→        actions={
+   622→          <>
+   623→            <div className="flex items-center gap-1.5">
+   624→              <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="h-8 text-xs w-[140px] bg-white" aria-label="From date" />
+   625→              <span className="text-xs text-muted-foreground">→</span>
+   626→              <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="h-8 text-xs w-[140px] bg-white" aria-label="To date" />
+   627→            </div>
+   628→            <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => setTo(todayISO())}>
+   629→              <RefreshCw className="h-3.5 w-3.5 mr-1.5" /> Today
+   630→            </Button>
+   631→          </>
+   632→        }
+   633→      />
+   634→
+   635→      <Tabs value={tab} onValueChange={setTab} className="space-y-4">
+   636→        <TabsList className="h-9">
+   637→          <TabsTrigger value="sales" className="text-xs h-8 px-3">Sales</TabsTrigger>
+   638→          <TabsTrigger value="inventory" className="text-xs h-8 px-3">Inventory</TabsTrigger>
+   639→          <TabsTrigger value="service" className="text-xs h-8 px-3">Service</TabsTrigger>
+   640→          <TabsTrigger value="customers" className="text-xs h-8 px-3">Customers</TabsTrigger>
+   641→        </TabsList>
+   642→
+   643→        {/* Force remount per range so table pagination resets when filters change */}
+   644→        <TabsContent value="sales" key={`sales-${from}-${to}`}>
+   645→          <SalesTab from={from} to={to} />
+   646→        </TabsContent>
+   647→        <TabsContent value="inventory" key={`inventory-${from}-${to}`}>
+   648→          <InventoryTab from={from} to={to} />
+   649→        </TabsContent>
+   650→        <TabsContent value="service" key={`service-${from}-${to}`}>
+   651→          <ServiceTab from={from} to={to} />
+   652→        </TabsContent>
+   653→        <TabsContent value="customers" key={`customers-${from}-${to}`}>
+   654→          <CustomersTab from={from} to={to} />
+   655→        </TabsContent>
+   656→      </Tabs>
+   657→
+   658→      {user?.role === "SALES" && (
+   659→        <p className="mt-4 text-[11px] text-muted-foreground">
+   660→          Note: cost prices, stock valuation and purchase figures are hidden for your role.
+   661→        </p>
+   662→      )}
+   663→    </div>
+   664→  );
+   665→}
+   666→

@@ -1,0 +1,864 @@
+     1→     1→"use client";
+     2→     2→
+     3→     3→// Purchase order details — full-page create form, receiving workflow and payments.
+     4→     4→
+     5→     5→import { useMemo, useState } from "react";
+     6→     6→import { useQuery, useQueryClient } from "@tanstack/react-query";
+     7→     7→import { api, qs } from "@/lib/api";
+     8→     8→import { useNav } from "@/lib/store";
+     9→     9→import { formatNPR, formatDate, formatDateTime, todayISO } from "@/lib/format";
+    10→    10→import type { Purchase, Product, Motorcycle, Supplier, Payment } from "@/lib/types";
+    11→    11→import { PAYMENT_METHODS } from "@/lib/types";
+    12→    12→import { PageHeader } from "@/components/shared/page-header";
+    13→    13→import { StatusBadge } from "@/components/shared/status-badge";
+    14→    14→import { EmptyState } from "@/components/shared/empty-state";
+    15→    15→import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+    16→    16→import { Button } from "@/components/ui/button";
+    17→    17→import { Input } from "@/components/ui/input";
+    18→    18→import { Label } from "@/components/ui/label";
+    19→    19→import { Textarea } from "@/components/ui/textarea";
+    20→    20→import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+    21→    21→import { Separator } from "@/components/ui/separator";
+    22→    22→import {
+    23→    23→  Table,
+    24→    24→  TableBody,
+    25→    25→  TableCell,
+    26→    26→  TableHead,
+    27→    27→  TableHeader,
+    28→    28→  TableRow,
+    29→    29→} from "@/components/ui/table";
+    30→    30→import {
+    31→    31→  Dialog,
+    32→    32→  DialogContent,
+    33→    33→  DialogFooter,
+    34→    34→  DialogHeader,
+    35→    35→  DialogTitle,
+    36→    36→} from "@/components/ui/dialog";
+    37→    37→import {
+    38→    38→  Select,
+    39→    39→  SelectContent,
+    40→    40→  SelectItem,
+    41→    41→  SelectTrigger,
+    42→    42→  SelectValue,
+    43→    43→} from "@/components/ui/select";
+    44→    44→import {
+    45→    45→  ShoppingCart,
+    46→    46→  PackageCheck,
+    47→    47→  Banknote,
+    48→    48→  Trash2,
+    49→    49→  Plus,
+    50→    50→  Bike,
+    51→    51→  X,
+    52→    52→} from "lucide-react";
+    53→    53→import { toast } from "sonner";
+    54→    54→import { humanize } from "@/lib/format";
+    55→    55→import { ProductPicker } from "./product-picker";
+    56→    56→
+    57→    57→interface PurchaseDetail extends Purchase {
+    58→    58→  supplier: Supplier | null;
+    59→    59→  items: {
+    60→    60→    id: string;
+    61→    61→    productId: string | null;
+    62→    62→    product: Product | null;
+    63→    63→    motorcycleId: string | null;
+    64→    64→    motorcycle: Motorcycle | null;
+    65→    65→    description: string | null;
+    66→    66→    quantity: number;
+    67→    67→    receivedQty: number;
+    68→    68→    costPrice: number;
+    69→    69→    sellingPrice: number;
+    70→    70→    discount: number;
+    71→    71→    total: number;
+    72→    72→  }[];
+    73→    73→  payments: Payment[];
+    74→    74→}
+    75→    75→
+    76→    76→// ================= New purchase form =================
+    77→    77→
+    78→    78→interface DraftItem {
+    79→    79→  key: string;
+    80→    80→  kind: "product" | "motorcycle";
+    81→    81→  productId: string | null;
+    82→    82→  motorcycleId: string | null;
+    83→    83→  label: string;
+    84→    84→  sub: string;
+    85→    85→  quantity: string;
+    86→    86→  costPrice: string;
+    87→    87→  sellingPrice: string;
+    88→    88→}
+    89→    89→
+    90→    90→let draftKey = 0;
+    91→    91→function nextKey() {
+    92→    92→  draftKey += 1;
+    93→    93→  return `item-${draftKey}`;
+    94→    94→}
+    95→    95→
+    96→    96→function PurchaseCreateForm() {
+    97→    97→  const navigate = useNav((s) => s.navigate);
+    98→    98→  const qc = useQueryClient();
+    99→    99→
+   100→   100→  const [supplierId, setSupplierId] = useState("");
+   101→   101→  const [date, setDate] = useState(todayISO());
+   102→   102→  const [invoiceNumber, setInvoiceNumber] = useState("");
+   103→   103→  const [notes, setNotes] = useState("");
+   104→   104→  const [drafts, setDrafts] = useState<DraftItem[]>([]);
+   105→   105→  const [saving, setSaving] = useState(false);
+   106→   106→
+   107→   107→  const suppliersQ = useQuery({
+   108→   108→    queryKey: ["suppliers"],
+   109→   109→    queryFn: () => api.get<{ items: Supplier[] }>("/api/suppliers"),
+   110→   110→  });
+   111→   111→  const bikesQ = useQuery({
+   112→   112→    queryKey: ["motorcycles", "IN_TRANSIT"],
+   113→   113→    queryFn: () => api.get<{ items: Motorcycle[] }>(`/api/motorcycles${qs({ status: "IN_TRANSIT" })}`),
+   114→   114→  });
+   115→   115→
+   116→   116→  const addProductRow = () =>
+   117→   117→    setDrafts((d) => [
+   118→   118→      ...d,
+   119→   119→      { key: nextKey(), kind: "product", productId: null, motorcycleId: null, label: "", sub: "", quantity: "1", costPrice: "", sellingPrice: "" },
+   120→   120→    ]);
+   121→   121→
+   122→   122→  const addMotorcycleRow = () =>
+   123→   123→    setDrafts((d) => [
+   124→   124→      ...d,
+   125→   125→      { key: nextKey(), kind: "motorcycle", productId: null, motorcycleId: null, label: "", sub: "", quantity: "1", costPrice: "", sellingPrice: "" },
+   126→   126→    ]);
+   127→   127→
+   128→   128→  const patchDraft = (key: string, patch: Partial<DraftItem>) =>
+   129→   129→    setDrafts((d) => d.map((it) => (it.key === key ? { ...it, ...patch } : it)));
+   130→   130→
+   131→   131→  const removeDraft = (key: string) => setDrafts((d) => d.filter((it) => it.key !== key));
+   132→   132→
+   133→   133→  const grandTotal = useMemo(
+   134→   134→    () =>
+   135→   135→      drafts.reduce((s, it) => s + (Number(it.quantity) || 0) * (Number(it.costPrice) || 0), 0),
+   136→   136→    [drafts]
+   137→   137→  );
+   138→   138→
+   139→   139→  const readyItems = drafts.filter(
+   140→   140→    (it) => (it.kind === "product" && it.productId) || (it.kind === "motorcycle" && it.motorcycleId)
+   141→   141→  );
+   142→   142→
+   143→   143→  async function save() {
+   144→   144→    if (readyItems.length === 0) {
+   145→   145→      toast.error("Add at least one item (product or motorcycle)");
+   146→   146→      return;
+   147→   147→    }
+   148→   148→    for (const it of drafts) {
+   149→   149→      if (Number(it.quantity) < 1) {
+   150→   150→        toast.error(`Quantity for "${it.label || "item"}" must be at least 1`);
+   151→   151→        return;
+   152→   152→      }
+   153→   153→      if (it.costPrice === "" || isNaN(Number(it.costPrice)) || Number(it.costPrice) < 0) {
+   154→   154→        toast.error(`Enter a valid cost price for "${it.label || "item"}"`);
+   155→   155→        return;
+   156→   156→      }
+   157→   157→    }
+   158→   158→    setSaving(true);
+   159→   159→    try {
+   160→   160→      const res = await api.post<{ purchase: Purchase }>("/api/purchases", {
+   161→   161→        supplierId: supplierId || null,
+   162→   162→        date,
+   163→   163→        invoiceNumber: invoiceNumber || null,
+   164→   164→        notes: notes || null,
+   165→   165→        items: readyItems.map((it) => ({
+   166→   166→          productId: it.kind === "product" ? it.productId : null,
+   167→   167→          motorcycleId: it.kind === "motorcycle" ? it.motorcycleId : null,
+   168→   168→          quantity: Number(it.quantity) || 0,
+   169→   169→          costPrice: Number(it.costPrice) || 0,
+   170→   170→          sellingPrice: Number(it.sellingPrice) || 0,
+   171→   171→        })),
+   172→   172→      });
+   173→   173→      toast.success(`Purchase ${res.purchase.number} created`);
+   174→   174→      qc.invalidateQueries({ queryKey: ["purchases"] });
+   175→   175→      navigate("purchase-details", { id: res.purchase.id });
+   176→   176→    } catch (e) {
+   177→   177→      toast.error(e instanceof Error ? e.message : "Failed to create purchase");
+   178→   178→    } finally {
+   179→   179→      setSaving(false);
+   180→   180→    }
+   181→   181→  }
+   182→   182→
+   183→   183→  return (
+   184→   184→    <div>
+   185→   185→      <PageHeader
+   186→   186→        title="Record Purchase"
+   187→   187→        description="Create a supplier order — stock is added when items are received"
+   188→   188→        onBack={() => navigate("purchases")}
+   189→   189→        actions={
+   190→   190→          <>
+   191→   191→            <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => navigate("purchases")} disabled={saving}>
+   192→   192→              Cancel
+   193→   193→            </Button>
+   194→   194→            <Button size="sm" className="h-8 text-xs" onClick={save} disabled={saving}>
+   195→   195→              <ShoppingCart className="h-3.5 w-3.5 mr-1.5" /> {saving ? "Saving..." : "Save Purchase"}
+   196→   196→            </Button>
+   197→   197→          </>
+   198→   198→        }
+   199→   199→      />
+   200→   200→
+   201→   201→      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 mb-4">
+   202→   202→        <Card className="border shadow-none lg:col-span-2">
+   203→   203→          <CardHeader className="pb-2"><CardTitle className="text-sm">Order Details</CardTitle></CardHeader>
+   204→   204→          <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+   205→   205→            <div className="space-y-1">
+   206→   206→              <Label className="text-xs">Supplier</Label>
+   207→   207→              <Select value={supplierId || "__none"} onValueChange={(v) => setSupplierId(v === "__none" ? "" : v)}>
+   208→   208→                <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Select supplier" /></SelectTrigger>
+   209→   209→                <SelectContent>
+   210→   210→                  <SelectItem value="__none" className="text-xs">— None —</SelectItem>
+   211→   211→                  {(suppliersQ.data?.items ?? []).map((s) => (
+   212→   212→                    <SelectItem key={s.id} value={s.id} className="text-xs">{s.name}</SelectItem>
+   213→   213→                  ))}
+   214→   214→                </SelectContent>
+   215→   215→              </Select>
+   216→   216→            </div>
+   217→   217→            <div className="space-y-1">
+   218→   218→              <Label className="text-xs">Date</Label>
+   219→   219→              <Input type="date" className="h-8 text-sm" value={date} onChange={(e) => setDate(e.target.value)} />
+   220→   220→            </div>
+   221→   221→            <div className="space-y-1">
+   222→   222→              <Label className="text-xs">Supplier invoice no.</Label>
+   223→   223→              <Input className="h-8 text-sm font-mono" value={invoiceNumber} onChange={(e) => setInvoiceNumber(e.target.value)} placeholder="As printed on supplier bill" />
+   224→   224→            </div>
+   225→   225→            <div className="space-y-1 sm:col-span-2">
+   226→   226→              <Label className="text-xs">Notes</Label>
+   227→   227→              <Textarea className="text-sm min-h-14" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Freight, terms, expected delivery..." />
+   228→   228→            </div>
+   229→   229→          </CardContent>
+   230→   230→        </Card>
+   231→   231→        <Card className="border shadow-none">
+   232→   232→          <CardHeader className="pb-2"><CardTitle className="text-sm">Summary</CardTitle></CardHeader>
+   233→   233→          <CardContent className="space-y-2 text-xs">
+   234→   234→            <div className="flex justify-between"><span className="text-muted-foreground">Line items</span><span className="font-medium">{drafts.length}</span></div>
+   235→   235→            <div className="flex justify-between"><span className="text-muted-foreground">Units ordered</span><span className="font-medium">{drafts.reduce((s, d) => s + (Number(d.quantity) || 0), 0)}</span></div>
+   236→   236→            <Separator />
+   237→   237→            <div className="flex justify-between text-sm">
+   238→   238→              <span className="text-muted-foreground">Grand total</span>
+   239→   239→              <span className="font-semibold">{formatNPR(grandTotal)}</span>
+   240→   240→            </div>
+   241→   241→            <div className="flex gap-2 pt-2">
+   242→   242→              <Button variant="outline" size="sm" className="h-8 text-xs flex-1" onClick={addProductRow}>
+   243→   243→                <Plus className="h-3.5 w-3.5 mr-1" /> Product row
+   244→   244→              </Button>
+   245→   245→              <Button variant="outline" size="sm" className="h-8 text-xs flex-1" onClick={addMotorcycleRow}>
+   246→   246→                <Bike className="h-3.5 w-3.5 mr-1" /> Motorcycle row
+   247→   247→              </Button>
+   248→   248→            </div>
+   249→   249→          </CardContent>
+   250→   250→        </Card>
+   251→   251→      </div>
+   252→   252→
+   253→   253→      {drafts.length === 0 ? (
+   254→   254→        <EmptyState
+   255→   255→          icon={ShoppingCart}
+   256→   256→          title="No items yet"
+   257→   257→          description="Add product rows for parts & accessories, or motorcycle rows for bikes in transit."
+   258→   258→          action={
+   259→   259→            <div className="flex gap-2">
+   260→   260→              <Button size="sm" variant="outline" className="h-8 text-xs" onClick={addProductRow}>
+   261→   261→                <Plus className="h-3.5 w-3.5 mr-1.5" /> Add product
+   262→   262→              </Button>
+   263→   263→              <Button size="sm" variant="outline" className="h-8 text-xs" onClick={addMotorcycleRow}>
+   264→   264→                <Bike className="h-3.5 w-3.5 mr-1.5" /> Add motorcycle (in transit)
+   265→   265→              </Button>
+   266→   266→            </div>
+   267→   267→          }
+   268→   268→        />
+   269→   269→      ) : (
+   270→   270→        <div className="rounded-md border bg-white overflow-x-auto">
+   271→   271→          <Table>
+   272→   272→            <TableHeader>
+   273→   273→              <TableRow className="bg-slate-50/80">
+   274→   274→                <TableHead className="text-xs">Item</TableHead>
+   275→   275→                <TableHead className="text-xs w-20">Qty</TableHead>
+   276→   276→                <TableHead className="text-xs w-32">Cost price</TableHead>
+   277→   277→                <TableHead className="text-xs w-32">Selling price</TableHead>
+   278→   278→                <TableHead className="text-xs text-right w-28">Line total</TableHead>
+   279→   279→                <TableHead className="w-10" />
+   280→   280→              </TableRow>
+   281→   281→            </TableHeader>
+   282→   282→            <TableBody>
+   283→   283→              {drafts.map((it) => (
+   284→   284→                <TableRow key={it.key}>
+   285→   285→                  <TableCell className="py-2 min-w-64">
+   286→   286→                    {it.kind === "product" ? (
+   287→   287→                      <div className="w-72">
+   288→   288→                        <ProductPicker
+   289→   289→                          value={
+   290→   290→                            it.productId
+   291→   291→                              ? ({
+   292→   292→                                  id: it.productId,
+   293→   293→                                  name: it.label,
+   294→   294→                                  sku: it.sub,
+   295→   295→                                  stock: 0,
+   296→   296→                                  unit: "pcs",
+   297→   297→                                  costPrice: Number(it.costPrice) || 0,
+   298→   298→                                  sellingPrice: Number(it.sellingPrice) || 0,
+   299→   299→                                } as Product)
+   300→   300→                              : null
+   301→   301→                          }
+   302→   302→                          onChange={(p) => {
+   303→   303→                            if (!p) {
+   304→   304→                              patchDraft(it.key, { productId: null, label: "", sub: "" });
+   305→   305→                              return;
+   306→   306→                            }
+   307→   307→                            patchDraft(it.key, {
+   308→   308→                              productId: p.id,
+   309→   309→                              label: p.name,
+   310→   310→                              sub: p.sku,
+   311→   311→                              costPrice: it.costPrice || String(p.costPrice),
+   312→   312→                              sellingPrice: it.sellingPrice || String(p.sellingPrice),
+   313→   313→                            });
+   314→   314→                          }}
+   315→   315→                        />
+   316→   316→                      </div>
+   317→   317→                    ) : (
+   318→   318→                      <Select
+   319→   319→                        value={it.motorcycleId ?? ""}
+   320→   320→                        onValueChange={(id) => {
+   321→   321→                          const bike = (bikesQ.data?.items ?? []).find((b) => b.id === id);
+   322→   322→                          patchDraft(it.key, {
+   323→   323→                            motorcycleId: id,
+   324→   324→                            label: bike ? `${bike.brand} ${bike.model} ${bike.year}` : "",
+   325→   325→                            sub: bike ? `VIN ${bike.vin}` : "",
+   326→   326→                            costPrice: it.costPrice || String(bike?.costPrice ?? ""),
+   327→   327→                            sellingPrice: it.sellingPrice || String(bike?.sellingPrice ?? ""),
+   328→   328→                            quantity: "1",
+   329→   329→                          });
+   330→   330→                        }}
+   331→   331→                      >
+   332→   332→                        <SelectTrigger className="h-9 text-xs w-72"><SelectValue placeholder="Select motorcycle in transit" /></SelectTrigger>
+   333→   333→                        <SelectContent>
+   334→   334→                          {(bikesQ.data?.items ?? []).length === 0 && (
+   335→   335→                            <div className="px-3 py-2 text-xs text-muted-foreground">No motorcycles in transit</div>
+   336→   336→                          )}
+   337→   337→                          {(bikesQ.data?.items ?? []).map((b) => (
+   338→   338→                            <SelectItem key={b.id} value={b.id} className="text-xs">
+   339→   339→                              {b.brand} {b.model} {b.year} — {b.vin}
+   340→   340→                            </SelectItem>
+   341→   341→                          ))}
+   342→   342→                        </SelectContent>
+   343→   343→                      </Select>
+   344→   344→                    )}
+   345→   345→                  </TableCell>
+   346→   346→                  <TableCell>
+   347→   347→                    <Input
+   348→   348→                      type="number"
+   349→   349→                      min="1"
+   350→   350→                      className="h-8 text-sm"
+   351→   351→                      value={it.quantity}
+   352→   352→                      disabled={it.kind === "motorcycle"}
+   353→   353→                      onChange={(e) => patchDraft(it.key, { quantity: e.target.value })}
+   354→   354→                    />
+   355→   355→                  </TableCell>
+   356→   356→                  <TableCell>
+   357→   357→                    <Input type="number" min="0" className="h-8 text-sm" value={it.costPrice} onChange={(e) => patchDraft(it.key, { costPrice: e.target.value })} />
+   358→   358→                  </TableCell>
+   359→   359→                  <TableCell>
+   360→   360→                    <Input type="number" min="0" className="h-8 text-sm" value={it.sellingPrice} onChange={(e) => patchDraft(it.key, { sellingPrice: e.target.value })} />
+   361→   361→                  </TableCell>
+   362→   362→                  <TableCell className="text-right text-xs font-medium">
+   363→   363→                    {formatNPR((Number(it.quantity) || 0) * (Number(it.costPrice) || 0))}
+   364→   364→                  </TableCell>
+   365→   365→                  <TableCell>
+   366→   366→                    <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => removeDraft(it.key)} aria-label="Remove row">
+   367→   367→                      <Trash2 className="h-3.5 w-3.5 text-red-500" />
+   368→   368→                    </Button>
+   369→   369→                  </TableCell>
+   370→   370→                </TableRow>
+   371→   371→              ))}
+   372→   372→            </TableBody>
+   373→   373→          </Table>
+   374→   374→        </div>
+   375→   375→      )}
+   376→   376→    </div>
+   377→   377→  );
+   378→   378→}
+   379→   379→
+   380→   380→// ================= Receive dialog =================
+   381→   381→
+   382→   382→interface ReceiveTarget {
+   383→   383→  itemId: string;
+   384→   384→  label: string;
+   385→   385→  remaining: number;
+   386→   386→  costPrice: string;
+   387→   387→  sellingPrice: string;
+   388→   388→}
+   389→   389→
+   390→   390→function ReceiveDialog({
+   391→   391→  open,
+   392→   392→  target,
+   393→   393→  purchaseNumber,
+   394→   394→  onOpenChange,
+   395→   395→  onReceived,
+   396→   396→}: {
+   397→   397→  open: boolean;
+   398→   398→  target: ReceiveTarget | null;
+   399→   399→  purchaseNumber: string;
+   400→   400→  onOpenChange: (o: boolean) => void;
+   401→   401→  onReceived: (received: Record<string, number>, prices: Record<string, { costPrice: number; sellingPrice: number }>) => Promise<void>;
+   402→   402→}) {
+   403→   403→  const [qty, setQty] = useState("");
+   404→   404→  const [cost, setCost] = useState("");
+   405→   405→  const [selling, setSelling] = useState("");
+   406→   406→  const [saving, setSaving] = useState(false);
+   407→   407→
+   408→   408→  useMemo(() => {
+   409→   409→    if (open && target) {
+   410→   410→      setQty(String(target.remaining));
+   411→   411→      setCost(target.costPrice);
+   412→   412→      setSelling(target.sellingPrice);
+   413→   413→    }
+   414→   414→  }, [open, target?.itemId]);
+   415→   415→
+   416→   416→  async function submit() {
+   417→   417→    if (!target) return;
+   418→   418→    const n = Math.trunc(Number(qty));
+   419→   419→    if (!isFinite(n) || n < 0) return toast.error("Enter a valid quantity");
+   420→   420→    if (n > target.remaining) return toast.error(`Only ${target.remaining} remaining to receive`);
+   421→   421→    setSaving(true);
+   422→   422→    try {
+   423→   423→      const prices: Record<string, { costPrice: number; sellingPrice: number }> = {};
+   424→   424→      if (cost !== "" && Number(cost) !== Number(target.costPrice)) {
+   425→   425→        prices[target.itemId] = { ...(prices[target.itemId] ?? {}), costPrice: Number(cost) };
+   426→   426→      }
+   427→   427→      if (selling !== "" && Number(selling) !== Number(target.sellingPrice)) {
+   428→   428→        prices[target.itemId] = { ...(prices[target.itemId] ?? {}), sellingPrice: Number(selling) };
+   429→   429→      }
+   430→   430→      await onReceived({ [target.itemId]: n }, prices);
+   431→   431→      onOpenChange(false);
+   432→   432→    } finally {
+   433→   433→      setSaving(false);
+   434→   434→    }
+   435→   435→  }
+   436→   436→
+   437→   437→  return (
+   438→   438→    <Dialog open={open} onOpenChange={onOpenChange}>
+   439→   439→      <DialogContent className="sm:max-w-sm">
+   440→   440→        <DialogHeader>
+   441→   441→          <DialogTitle className="text-base">Receive Stock</DialogTitle>
+   442→   442→        </DialogHeader>
+   443→   443→        {target && (
+   444→   444→          <div className="space-y-3">
+   445→   445→            <div className="rounded-md border bg-slate-50 px-2.5 py-2 text-xs">
+   446→   446→              <p className="font-medium text-slate-800">{target.label}</p>
+   447→   447→              <p className="text-[11px] text-muted-foreground">
+   448→   448→                {purchaseNumber} · {target.remaining} remaining
+   449→   449→              </p>
+   450→   450→            </div>
+   451→   451→            <div className="space-y-1">
+   452→   452→              <Label className="text-xs">Receive quantity *</Label>
+   453→   453→              <Input type="number" min="0" max={target.remaining} className="h-8 text-sm" value={qty} onChange={(e) => setQty(e.target.value)} />
+   454→   454→            </div>
+   455→   455→            <div className="grid grid-cols-2 gap-3">
+   456→   456→              <div className="space-y-1">
+   457→   457→                <Label className="text-xs">Cost price (Rs.)</Label>
+   458→   458→                <Input type="number" min="0" className="h-8 text-sm" value={cost} onChange={(e) => setCost(e.target.value)} />
+   459→   459→              </div>
+   460→   460→              <div className="space-y-1">
+   461→   461→                <Label className="text-xs">Selling price (Rs.)</Label>
+   462→   462→                <Input type="number" min="0" className="h-8 text-sm" value={selling} onChange={(e) => setSelling(e.target.value)} />
+   463→   463→              </div>
+   464→   464→            </div>
+   465→   465→            <p className="text-[11px] text-muted-foreground">
+   466→   466→              Prices update the catalogue when changed. Stock is added the moment you confirm.
+   467→   467→            </p>
+   468→   468→          </div>
+   469→   469→        )}
+   470→   470→        <DialogFooter className="gap-2">
+   471→   471→          <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => onOpenChange(false)} disabled={saving}>
+   472→   472→            Cancel
+   473→   473→          </Button>
+   474→   474→          <Button size="sm" className="h-8 text-xs" onClick={submit} disabled={saving}>
+   475→   475→            {saving ? "Receiving..." : "Receive"}
+   476→   476→          </Button>
+   477→   477→        </DialogFooter>
+   478→   478→      </DialogContent>
+   479→   479→    </Dialog>
+   480→   480→  );
+   481→   481→}
+   482→   482→
+   483→   483→// ================= Payment dialog =================
+   484→   484→
+   485→   485→function PaymentDialog({
+   486→   486→  open,
+   487→   487→  onOpenChange,
+   488→   488→  due,
+   489→   489→  onSubmit,
+   490→   490→}: {
+   491→   491→  open: boolean;
+   492→   492→  onOpenChange: (o: boolean) => void;
+   493→   493→  due: number;
+   494→   494→  onSubmit: (amount: number, method: string, reference: string) => Promise<void>;
+   495→   495→}) {
+   496→   496→  const [amount, setAmount] = useState("");
+   497→   497→  const [method, setMethod] = useState("CASH");
+   498→   498→  const [reference, setReference] = useState("");
+   499→   499→  const [saving, setSaving] = useState(false);
+   500→   500→
+   501→   501→  useMemo(() => {
+   502→   502→    if (open) {
+   503→   503→      setAmount(due > 0 ? String(due) : "");
+   504→   504→      setMethod("CASH");
+   505→   505→      setReference("");
+   506→   506→    }
+   507→   507→  }, [open, due]);
+   508→   508→
+   509→   509→  async function submit() {
+   510→   510→    const n = Number(amount);
+   511→   511→    if (!isFinite(n) || n <= 0) return toast.error("Enter a valid amount");
+   512→   512→    setSaving(true);
+   513→   513→    try {
+   514→   514→      await onSubmit(n, method, reference);
+   515→   515→      onOpenChange(false);
+   516→   516→    } finally {
+   517→   517→      setSaving(false);
+   518→   518→    }
+   519→   519→  }
+   520→   520→
+   521→   521→  return (
+   522→   522→    <Dialog open={open} onOpenChange={onOpenChange}>
+   523→   523→      <DialogContent className="sm:max-w-sm">
+   524→   524→        <DialogHeader>
+   525→   525→          <DialogTitle className="text-base">Record Payment</DialogTitle>
+   526→   526→        </DialogHeader>
+   527→   527→        <div className="space-y-3">
+   528→   528→          <div className="rounded-md border bg-slate-50 px-2.5 py-2 text-xs flex justify-between">
+   529→   529→            <span className="text-muted-foreground">Outstanding due</span>
+   530→   530→            <span className="font-semibold">{formatNPR(due)}</span>
+   531→   531→          </div>
+   532→   532→          <div className="space-y-1">
+   533→   533→            <Label className="text-xs">Amount (Rs.) *</Label>
+   534→   534→            <Input type="number" min="0" className="h-8 text-sm" value={amount} onChange={(e) => setAmount(e.target.value)} />
+   535→   535→          </div>
+   536→   536→          <div className="space-y-1">
+   537→   537→            <Label className="text-xs">Method *</Label>
+   538→   538→            <Select value={method} onValueChange={setMethod}>
+   539→   539→              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+   540→   540→              <SelectContent>
+   541→   541→                {PAYMENT_METHODS.map((m) => (
+   542→   542→                  <SelectItem key={m} value={m} className="text-xs">{humanize(m)}</SelectItem>
+   543→   543→                ))}
+   544→   544→              </SelectContent>
+   545→   545→            </Select>
+   546→   546→          </div>
+   547→   547→          <div className="space-y-1">
+   548→   548→            <Label className="text-xs">Reference</Label>
+   549→   549→            <Input className="h-8 text-sm font-mono" value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Cheque / txn number" />
+   550→   550→          </div>
+   551→   551→        </div>
+   552→   552→        <DialogFooter className="gap-2">
+   553→   553→          <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => onOpenChange(false)} disabled={saving}>
+   554→   554→            Cancel
+   555→   555→          </Button>
+   556→   556→          <Button size="sm" className="h-8 text-xs" onClick={submit} disabled={saving}>
+   557→   557→            {saving ? "Saving..." : "Record payment"}
+   558→   558→          </Button>
+   559→   559→        </DialogFooter>
+   560→   560→      </DialogContent>
+   561→   561→    </Dialog>
+   562→   562→  );
+   563→   563→}
+   564→   564→
+   565→   565→// ================= Existing purchase view =================
+   566→   566→
+   567→   567→export function PurchaseDetailsView({ params }: { params: Record<string, string> }) {
+   568→   568→  const navigate = useNav((s) => s.navigate);
+   569→   569→  const qc = useQueryClient();
+   570→   570→
+   571→   571→  const isNew = params.id === "new";
+   572→   572→  const [receiveTarget, setReceiveTarget] = useState<ReceiveTarget | null>(null);
+   573→   573→  const [receiveOpen, setReceiveOpen] = useState(false);
+   574→   574→  const [paymentOpen, setPaymentOpen] = useState(false);
+   575→   575→  const [cancelOpen, setCancelOpen] = useState(false);
+   576→   576→  const [busy, setBusy] = useState(false);
+   577→   577→
+   578→   578→  const { data, isLoading } = useQuery({
+   579→   579→    queryKey: ["purchase", params.id],
+   580→   580→    queryFn: () => api.get<{ purchase: PurchaseDetail }>(`/api/purchase-details?id=${params.id}`),
+   581→   581→    enabled: !isNew && !!params.id,
+   582→   582→  });
+   583→   583→
+   584→   584→  const purchase = data?.purchase;
+   585→   585→
+   586→   586→  const remaining = (item: PurchaseDetail["items"][number]) => item.quantity - item.receivedQty;
+   587→   587→  const allReceived = !!purchase && purchase.items.length > 0 && purchase.items.every((i) => remaining(i) === 0);
+   588→   588→  const canReceive =
+   589→   589→    !!purchase && !allReceived && !["CANCELLED", "COMPLETED"].includes(purchase.status);
+   590→   590→  const paidTotal = purchase?.payments?.reduce((s, p) => s + p.amount, 0) ?? 0;
+   591→   591→  const due = purchase ? Math.max(0, purchase.total - paidTotal) : 0;
+   592→   592→
+   593→   593→  async function patchAction(body: Record<string, unknown>) {
+   594→   594→    const res = await api.patch<{ purchase: PurchaseDetail }>(`/api/purchase-details?id=${params.id}`, body);
+   595→   595→    qc.invalidateQueries({ queryKey: ["purchase", params.id] });
+   596→   596→    qc.invalidateQueries({ queryKey: ["purchases"] });
+   597→   597→    qc.invalidateQueries({ queryKey: ["products"] });
+   598→   598→    qc.invalidateQueries({ queryKey: ["motorcycles"] });
+   599→   599→    qc.invalidateQueries({ queryKey: ["movements"] });
+   600→   600→    return res.purchase;
+   601→   601→  }
+   602→   602→
+   603→   603→  async function receiveItems(
+   604→   604→    received: Record<string, number>,
+   605→   605→    prices: Record<string, { costPrice: number; sellingPrice: number }>
+   606→   606→  ) {
+   607→   607→    try {
+   608→   608→      await patchAction({ action: "receive", received, prices: Object.keys(prices).length > 0 ? prices : undefined });
+   609→   609→      toast.success("Stock updated");
+   610→   610→    } catch (e) {
+   611→   611→      toast.error(e instanceof Error ? e.message : "Failed to receive items");
+   612→   612→      throw e;
+   613→   613→    }
+   614→   614→  }
+   615→   615→
+   616→   616→  async function receiveAll() {
+   617→   617→    if (!purchase) return;
+   618→   618→    const received: Record<string, number> = {};
+   619→   619→    for (const it of purchase.items) {
+   620→   620→      if (remaining(it) > 0) received[it.id] = remaining(it);
+   621→   621→    }
+   622→   622→    if (Object.keys(received).length === 0) return;
+   623→   623→    setBusy(true);
+   624→   624→    try {
+   625→   625→      await patchAction({ action: "receive", received });
+   626→   626→      toast.success("Stock updated — all items received");
+   627→   627→    } catch (e) {
+   628→   628→      toast.error(e instanceof Error ? e.message : "Failed to receive items");
+   629→   629→    } finally {
+   630→   630→      setBusy(false);
+   631→   631→    }
+   632→   632→  }
+   633→   633→
+   634→   634→  async function markCompleted() {
+   635→   635→    setBusy(true);
+   636→   636→    try {
+   637→   637→      await patchAction({ action: "receive", received: {}, complete: true });
+   638→   638→      toast.success("Purchase marked as completed");
+   639→   639→    } catch (e) {
+   640→   640→      toast.error(e instanceof Error ? e.message : "Failed to complete purchase");
+   641→   641→    } finally {
+   642→   642→      setBusy(false);
+   643→   643→    }
+   644→   644→  }
+   645→   645→
+   646→   646→  async function cancelPurchase() {
+   647→   647→    try {
+   648→   648→      await patchAction({ action: "cancel" });
+   649→   649→      toast.success("Purchase cancelled");
+   650→   650→      setCancelOpen(false);
+   651→   651→    } catch (e) {
+   652→   652→      toast.error(e instanceof Error ? e.message : "Failed to cancel purchase");
+   653→   653→    }
+   654→   654→  }
+   655→   655→
+   656→   656→  async function recordPayment(amount: number, method: string, reference: string) {
+   657→   657→    try {
+   658→   658→      await patchAction({ action: "record-payment", amount, method, reference: reference || null });
+   659→   659→      toast.success("Payment recorded");
+   660→   660→    } catch (e) {
+   661→   661→      toast.error(e instanceof Error ? e.message : "Failed to record payment");
+   662→   662→      throw e;
+   663→   663→    }
+   664→   664→  }
+   665→   665→
+   666→   666→  if (isNew) return <PurchaseCreateForm />;
+   667→   667→
+   668→   668→  if (isLoading) {
+   669→   669→    return <div className="p-6 text-sm text-muted-foreground">Loading purchase...</div>;
+   670→   670→  }
+   671→   671→  if (!purchase) {
+   672→   672→    return (
+   673→   673→      <EmptyState
+   674→   674→        icon={ShoppingCart}
+   675→   675→        title="Purchase not found"
+   676→   676→        description="The requested purchase order does not exist."
+   677→   677→        action={
+   678→   678→          <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => navigate("purchases")}>
+   679→   679→            Back to purchases
+   680→   680→          </Button>
+   681→   681→        }
+   682→   682→      />
+   683→   683→    );
+   684→   684→  }
+   685→   685→
+   686→   686→  return (
+   687→   687→    <div>
+   688→   688→      <PageHeader
+   689→   689→        title={purchase.number}
+   690→   690→        description={`${purchase.supplier?.name ?? "No supplier"} · ${formatDate(purchase.date)}${
+   691→   691→          purchase.invoiceNumber ? ` · Invoice ${purchase.invoiceNumber}` : ""
+   692→   692→        }`}
+   693→   693→        onBack={() => navigate("purchases")}
+   694→   694→        actions={
+   695→   695→          <>
+   696→   696→            <StatusBadge value={purchase.status} />
+   697→   697→            <StatusBadge value={purchase.paymentStatus} />
+   698→   698→            {canReceive && (
+   699→   699→              <Button variant="outline" size="sm" className="h-8 text-xs" onClick={receiveAll} disabled={busy}>
+   700→   700→                <PackageCheck className="h-3.5 w-3.5 mr-1.5" /> Receive All
+   701→   701→              </Button>
+   702→   702→            )}
+   703→   703→            {purchase.status === "RECEIVED" && (
+   704→   704→              <Button variant="outline" size="sm" className="h-8 text-xs" onClick={markCompleted} disabled={busy}>
+   705→   705→                <PackageCheck className="h-3.5 w-3.5 mr-1.5" /> Mark Completed
+   706→   706→              </Button>
+   707→   707→            )}
+   708→   708→            {purchase.status !== "CANCELLED" && (
+   709→   709→              <Button size="sm" className="h-8 text-xs" onClick={() => setPaymentOpen(true)} disabled={due === 0 && paidTotal > 0}>
+   710→   710→                <Banknote className="h-3.5 w-3.5 mr-1.5" /> Record Payment
+   711→   711→              </Button>
+   712→   712→            )}
+   713→   713→            {canReceive && (
+   714→   714→              <Button
+   715→   715→                variant="outline"
+   716→   716→                size="sm"
+   717→   717→                className="h-8 text-xs text-red-600 hover:text-red-700"
+   718→   718→                onClick={() => setCancelOpen(true)}
+   719→   719→              >
+   720→   720→                <X className="h-3.5 w-3.5 mr-1.5" /> Cancel
+   721→   721→              </Button>
+   722→   722→            )}
+   723→   723→          </>
+   724→   724→        }
+   725→   725→      />
+   726→   726→
+   727→   727→      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 mb-4">
+   728→   728→        <Card className="border shadow-none">
+   729→   729→          <CardHeader className="pb-2"><CardTitle className="text-sm">Supplier</CardTitle></CardHeader>
+   730→   730→          <CardContent className="text-xs space-y-1.5">
+   731→   731→            <p className="font-medium text-slate-800 text-sm">{purchase.supplier?.name ?? "—"}</p>
+   732→   732→            {purchase.supplier?.phone && <p className="font-mono">+977 {purchase.supplier.phone}</p>}
+   733→   733→            {purchase.supplier?.contactPerson && <p className="text-muted-foreground">Contact: {purchase.supplier.contactPerson}</p>}
+   734→   734→            {purchase.supplier?.address && <p className="text-muted-foreground">{purchase.supplier.address}</p>}
+   735→   735→          </CardContent>
+   736→   736→        </Card>
+   737→   737→        <Card className="border shadow-none">
+   738→   738→          <CardHeader className="pb-2"><CardTitle className="text-sm">Order Summary</CardTitle></CardHeader>
+   739→   739→          <CardContent className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+   740→   740→            <div><p className="text-[11px] text-muted-foreground">Date</p><p className="font-medium">{formatDate(purchase.date)}</p></div>
+   741→   741→            <div><p className="text-[11px] text-muted-foreground">Recorded by</p><p className="font-medium">{purchase.userName ?? "—"}</p></div>
+   742→   742→            <div><p className="text-[11px] text-muted-foreground">Total</p><p className="font-semibold">{formatNPR(purchase.total)}</p></div>
+   743→   743→            <div><p className="text-[11px] text-muted-foreground">Paid</p><p className="font-medium text-emerald-700">{formatNPR(paidTotal)}</p></div>
+   744→   744→            <div><p className="text-[11px] text-muted-foreground">Due</p><p className={"font-medium " + (due > 0 ? "text-red-600" : "text-emerald-700")}>{formatNPR(due)}</p></div>
+   745→   745→            <div><p className="text-[11px] text-muted-foreground">Payment</p><StatusBadge value={purchase.paymentStatus} /></div>
+   746→   746→          </CardContent>
+   747→   747→        </Card>
+   748→   748→        <Card className="border shadow-none">
+   749→   749→          <CardHeader className="pb-2"><CardTitle className="text-sm">Payments & Notes</CardTitle></CardHeader>
+   750→   750→          <CardContent className="text-xs space-y-2">
+   751→   751→            {(purchase.payments ?? []).length === 0 ? (
+   752→   752→              <p className="text-muted-foreground">No payments recorded.</p>
+   753→   753→            ) : (
+   754→   754→              <div className="max-h-24 overflow-y-auto space-y-1.5">
+   755→   755→                {(purchase.payments ?? []).map((pay) => (
+   756→   756→                  <div key={pay.id} className="flex items-center justify-between rounded border px-2 py-1">
+   757→   757→                    <span className="font-mono text-[11px]">{pay.number}</span>
+   758→   758→                    <span className="font-medium">{formatNPR(pay.amount)}</span>
+   759→   759→                    <span className="text-[11px] text-muted-foreground">{humanize(pay.method)} · {formatDate(pay.date)}</span>
+   760→   760→                  </div>
+   761→   761→                ))}
+   762→   762→              </div>
+   763→   763→            )}
+   764→   764→            {purchase.notes && (
+   765→   765→              <div className="rounded bg-amber-50 border border-amber-200 p-2 text-slate-700">
+   766→   766→                <span className="font-medium">Notes: </span>{purchase.notes}
+   767→   767→              </div>
+   768→   768→            )}
+   769→   769→          </CardContent>
+   770→   770→        </Card>
+   771→   771→      </div>
+   772→   772→
+   773→   773→      <div className="rounded-md border bg-white overflow-x-auto">
+   774→   774→        <Table>
+   775→   775→          <TableHeader>
+   776→   776→            <TableRow className="bg-slate-50/80">
+   777→   777→              <TableHead className="text-xs">Item</TableHead>
+   778→   778→              <TableHead className="text-xs text-center">Ordered</TableHead>
+   779→   779→              <TableHead className="text-xs text-center">Received</TableHead>
+   780→   780→              <TableHead className="text-xs text-right">Unit Cost</TableHead>
+   781→   781→              <TableHead className="text-xs text-right">Line Total</TableHead>
+   782→   782→              <TableHead className="text-xs text-right" />
+   783→   783→            </TableRow>
+   784→   784→          </TableHeader>
+   785→   785→          <TableBody>
+   786→   786→            {purchase.items.map((it) => {
+   787→   787→              const rem = remaining(it);
+   788→   788→              const label =
+   789→   789→                it.product?.name ??
+   790→   790→                (it.motorcycle ? `${it.motorcycle.brand} ${it.motorcycle.model} ${it.motorcycle.year}` : it.description ?? "Item");
+   791→   791→              const sub = it.product?.sku ?? (it.motorcycle ? `VIN ${it.motorcycle.vin}` : "");
+   792→   792→              return (
+   793→   793→                <TableRow key={it.id}>
+   794→   794→                  <TableCell className="py-2">
+   795→   795→                    <p className="text-xs font-medium text-slate-800">{label}</p>
+   796→   796→                    {sub && <p className="font-mono text-[11px] text-muted-foreground">{sub}</p>}
+   797→   797→                  </TableCell>
+   798→   798→                  <TableCell className="text-center text-xs tabular-nums">{it.quantity}</TableCell>
+   799→   799→                  <TableCell className="text-center text-xs tabular-nums">
+   800→   800→                    <span className={rem === 0 ? "text-emerald-700 font-medium" : "text-amber-700 font-medium"}>
+   801→   801→                      {it.receivedQty}
+   802→   802→                    </span>
+   803→   803→                    {rem > 0 && <span className="text-[11px] text-muted-foreground"> · {rem} left</span>}
+   804→   804→                  </TableCell>
+   805→   805→                  <TableCell className="text-right text-xs">{formatNPR(it.costPrice)}</TableCell>
+   806→   806→                  <TableCell className="text-right text-xs font-medium">{formatNPR(it.total)}</TableCell>
+   807→   807→                  <TableCell className="text-right">
+   808→   808→                    {rem > 0 && !["CANCELLED", "COMPLETED"].includes(purchase.status) && (
+   809→   809→                      <Button
+   810→   810→                        variant="outline"
+   811→   811→                        size="sm"
+   812→   812→                        className="h-7 text-xs"
+   813→   813→                        onClick={() =>
+   814→   814→                          setReceiveTarget({
+   815→   815→                            itemId: it.id,
+   816→   816→                            label,
+   817→   817→                            remaining: rem,
+   818→   818→                            costPrice: String(it.costPrice),
+   819→   819→                            sellingPrice: String(it.sellingPrice),
+   820→   820→                          }) || setReceiveOpen(true)
+   821→   821→                        }
+   822→   822→                      >
+   823→   823→                        <PackageCheck className="h-3 w-3 mr-1" /> Receive
+   824→   824→                      </Button>
+   825→   825→                    )}
+   826→   826→                  </TableCell>
+   827→   827→                </TableRow>
+   828→   828→              );
+   829→   829→            })}
+   830→   830→            <TableRow className="bg-slate-50/80">
+   831→   831→              <TableCell colSpan={4} className="text-xs font-semibold text-right">Grand Total</TableCell>
+   832→   832→              <TableCell className="text-right text-sm font-semibold">{formatNPR(purchase.total)}</TableCell>
+   833→   833→              <TableCell />
+   834→   834→            </TableRow>
+   835→   835→          </TableBody>
+   836→   836→        </Table>
+   837→   837→      </div>
+   838→   838→
+   839→   839→      <ReceiveDialog
+   840→   840→        open={receiveOpen}
+   841→   841→        target={receiveTarget}
+   842→   842→        purchaseNumber={purchase.number}
+   843→   843→        onOpenChange={setReceiveOpen}
+   844→   844→        onReceived={receiveItems}
+   845→   845→      />
+   846→   846→      <PaymentDialog
+   847→   847→        open={paymentOpen}
+   848→   848→        onOpenChange={setPaymentOpen}
+   849→   849→        due={due}
+   850→   850→        onSubmit={recordPayment}
+   851→   851→      />
+   852→   852→      <ConfirmDialog
+   853→   853→        open={cancelOpen}
+   854→   854→        onOpenChange={setCancelOpen}
+   855→   855→        title="Cancel this purchase?"
+   856→   856→        description={`${purchase.number} will be marked cancelled. Items already received remain in stock.`}
+   857→   857→        confirmLabel="Cancel purchase"
+   858→   858→        destructive
+   859→   859→        onConfirm={cancelPurchase}
+   860→   860→      />
+   861→   861→    </div>
+   862→   862→  );
+   863→   863→}
+   864→   864→

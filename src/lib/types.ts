@@ -1,0 +1,374 @@
+// Shared types for CF Motor Management System
+
+export type Role = "ADMIN" | "SERVICE" | "SALES";
+
+export interface AuthUser {
+  id: string;
+  username: string;
+  email: string;
+  name: string;
+  role: Role;
+  phone?: string | null;
+  permissions: string[];
+}
+
+export interface Customer {
+  id: string;
+  name: string;
+  phone: string;
+  email?: string | null;
+  address?: string | null;
+  province?: string | null;
+  district?: string | null;
+  municipality?: string | null;
+  ward?: string | null;
+  type: string;
+  notes?: string | null;
+  createdAt: string;
+}
+
+export interface Supplier {
+  id: string;
+  name: string;
+  company?: string | null;
+  contactPerson?: string | null;
+  phone: string;
+  email?: string | null;
+  address?: string | null;
+  category?: string | null;
+  notes?: string | null;
+  status: string;
+}
+
+export interface VehicleOwnership {
+  id: string;
+  motorcycleId: string;
+  customerId: string;
+  startDate: string;
+  endDate?: string | null;
+  regNumber?: string | null;
+  customer?: Customer;
+  motorcycle?: Motorcycle;
+}
+
+export interface Motorcycle {
+  id: string;
+  brand: string;
+  model: string;
+  year: number;
+  displacement?: number | null;
+  color: string;
+  variant?: string | null;
+  vin: string;
+  engineNumber: string;
+  regNumber?: string | null;
+  description?: string | null;
+  costPrice: number;
+  sellingPrice: number;
+  discount: number;
+  status: string;
+  location?: string | null;
+  warranty?: string | null;
+  supplierId?: string | null;
+  supplier?: Supplier | null;
+  purchaseDate?: string | null;
+  soldDate?: string | null;
+  notes?: string | null;
+  createdAt: string;
+}
+
+export interface Product {
+  id: string;
+  name: string;
+  sku: string;
+  barcode?: string | null;
+  category: string; // PART | ACCESSORY
+  subCategory?: string | null;
+  brand?: string | null;
+  description?: string | null;
+  unit: string;
+  compatibleBrands: string;
+  compatibleModels: string;
+  costPrice: number;
+  sellingPrice: number;
+  discountType: string; // NONE | PERCENT | FIXED
+  discountValue: number;
+  minSellingPrice?: number | null;
+  stock: number;
+  minStock: number;
+  location?: string | null;
+  status: string; // ACTIVE | DISCONTINUED | ARCHIVED
+  supplierId?: string | null;
+  supplier?: Supplier | null;
+  createdAt: string;
+}
+
+export interface InventoryMovement {
+  id: string;
+  productId?: string | null;
+  product?: { id: string; name: string; sku: string; category: string } | null;
+  quantity: number;
+  type: string;
+  reference?: string | null;
+  reason?: string | null;
+  userId?: string | null;
+  userName?: string | null;
+  createdAt: string;
+}
+
+export interface PurchaseItem {
+  id: string;
+  purchaseId: string;
+  productId?: string | null;
+  product?: Product | null;
+  motorcycleId?: string | null;
+  motorcycle?: Motorcycle | null;
+  description?: string | null;
+  quantity: number;
+  receivedQty: number;
+  costPrice: number;
+  sellingPrice: number;
+  discount: number;
+  total: number;
+}
+
+export interface Purchase {
+  id: string;
+  number: string;
+  supplierId?: string | null;
+  supplier?: Supplier | null;
+  date: string;
+  invoiceNumber?: string | null;
+  status: string;
+  paymentStatus: string;
+  total: number;
+  notes?: string | null;
+  userName?: string | null;
+  items: PurchaseItem[];
+  createdAt: string;
+}
+
+export interface SaleItem {
+  id: string;
+  saleId: string;
+  productId?: string | null;
+  product?: { id: string; name: string; sku: string; costPrice: number } | null;
+  motorcycleId?: string | null;
+  motorcycle?: Motorcycle | null;
+  name: string;
+  sku?: string | null;
+  quantity: number;
+  unitPrice: number;
+  discount: number;
+  total: number;
+}
+
+export interface Payment {
+  id: string;
+  number: string;
+  saleId?: string | null;
+  purchaseId?: string | null;
+  jobCardId?: string | null;
+  amount: number;
+  method: string;
+  reference?: string | null;
+  notes?: string | null;
+  userName?: string | null;
+  date: string;
+  sale?: { number: string; customerName?: string } | null;
+  purchase?: { number: string } | null;
+  jobCard?: { number: string } | null;
+}
+
+export interface Sale {
+  id: string;
+  number: string;
+  customerId?: string | null;
+  customer?: Customer | null;
+  walkInName?: string | null;
+  customerName?: string;
+  type: string;
+  date: string;
+  subtotal: number;
+  discountTotal: number;
+  taxPercent: number;
+  taxAmount: number;
+  total: number;
+  paidAmount: number;
+  paymentStatus: string;
+  status: string;
+  discountApprovedBy?: string | null;
+  notes?: string | null;
+  userName?: string | null;
+  jobCardId?: string | null;
+  items: SaleItem[];
+  payments?: Payment[];
+  createdAt: string;
+}
+
+export interface JobCardPart {
+  id: string;
+  jobId: string;
+  productId?: string | null;
+  product?: { id: string; name: string; sku: string; costPrice: number; stock: number } | null;
+  name: string;
+  sku?: string | null;
+  quantity: number;
+  unitPrice: number;
+  discount: number;
+  total: number;
+  deducted: boolean;
+}
+
+export interface JobCard {
+  id: string;
+  number: string;
+  customerId: string;
+  customer?: Customer | null;
+  customerName?: string;
+  customerPhone?: string;
+  motorcycleId?: string | null;
+  motorcycle?: Motorcycle | null;
+  bikeBrand?: string | null;
+  bikeModel?: string | null;
+  bikeColor?: string | null;
+  bikeRegNumber?: string | null;
+  bikeChassis?: string | null;
+  bikeEngine?: string | null;
+  appointmentId?: string | null;
+  date: string;
+  odometer?: number | null;
+  serviceType: string;
+  technicianId?: string | null;
+  technicianName?: string | null;
+  status: string;
+  complaints: string; // JSON array
+  diagnosis?: string | null;
+  workPerformed: string; // JSON array
+  laborDesc?: string | null;
+  laborCharge: number;
+  timeSpent?: number | null;
+  notes?: string | null;
+  internalNotes?: string | null;
+  warrantyClaim: boolean;
+  generated: boolean;
+  partsTotal: number;
+  total: number;
+  paidAmount: number;
+  completedAt?: string | null;
+  deliveredAt?: string | null;
+  parts: JobCardPart[];
+  createdAt: string;
+}
+
+export interface ServiceAppointment {
+  id: string;
+  number: string;
+  customerId: string;
+  customer?: Customer | null;
+  customerName?: string;
+  customerPhone?: string;
+  motorcycleId?: string | null;
+  motorcycle?: Motorcycle | null;
+  bikeBrand?: string | null;
+  bikeModel?: string | null;
+  bikeRegNumber?: string | null;
+  date: string;
+  timeSlot?: string | null;
+  serviceType: string;
+  complaints?: string | null;
+  status: string;
+  jobCardId?: string | null;
+  notes?: string | null;
+  createdAt: string;
+}
+
+export interface AppNotification {
+  id: string;
+  type: string;
+  title: string;
+  message: string;
+  roles: string;
+  refType?: string | null;
+  refId?: string | null;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface StaffUser {
+  id: string;
+  username: string;
+  email: string;
+  name: string;
+  role: Role;
+  phone?: string | null;
+  permissions: string;
+  active: boolean;
+  createdAt: string;
+}
+
+// ===== Navigation =====
+
+export type ViewKey =
+  | "dashboard"
+  | "inventory"
+  | "motorcycles"
+  | "product-details"
+  | "motorcycle-details"
+  | "movements"
+  | "purchases"
+  | "purchase-details"
+  | "suppliers"
+  | "customers"
+  | "customer-details"
+  | "workshop"
+  | "jobcards"
+  | "jobcard-details"
+  | "appointments"
+  | "pos"
+  | "sales"
+  | "invoice-details"
+  | "payments"
+  | "reports"
+  | "notifications"
+  | "users"
+  | "settings";
+
+export interface NavState {
+  view: ViewKey;
+  params: Record<string, string>;
+}
+
+export const MOTORCYCLE_STATUSES = [
+  "IN_TRANSIT",
+  "IN_STOCK",
+  "RESERVED",
+  "SOLD",
+  "DELIVERED",
+  "UNDER_INSPECTION",
+  "UNAVAILABLE",
+] as const;
+
+export const JOB_STATUSES = [
+  "OPEN",
+  "IN_PROGRESS",
+  "WAITING_PARTS",
+  "READY",
+  "COMPLETED",
+  "DELIVERED",
+  "CANCELLED",
+] as const;
+
+export const SERVICE_TYPES = [
+  "GENERAL_SERVICE",
+  "PAID_SERVICE",
+  "FREE_SERVICE",
+  "REPAIR",
+  "WARRANTY_CLAIM",
+  "ACCIDENT_REPAIR",
+  "PARTS_REPLACEMENT",
+  "OIL_CHANGE",
+  "INSPECTION",
+] as const;
+
+export const PAYMENT_METHODS = ["CASH", "BANK_TRANSFER", "CARD", "QR_WALLET"] as const;

@@ -1,0 +1,1985 @@
+# MASTER LOVABLE PROMPT
+
+# CF MOTOR — GARAGE, SERVICE, SALES & INVENTORY MANAGEMENT SYSTEM
+
+## 1. Project Overview
+
+Build a complete, professional, frontend-focused **Garage Management, Motorcycle Inventory, Spare Parts Inventory, Service Management, and Sales Management System** for CF Motor, a motorcycle showroom and service center located at Buddha Chowk, Pokhara, Nepal.
+
+This is an internal business management portal used by:
+
+- Admin / Owner
+- Service Staff
+- Sales Staff
+
+All users must access the system through the **same login portal**, but after authentication, each user must see a different dashboard according to their assigned role and permissions.
+
+The software must combine:
+
+1. Motorcycle showroom inventory management.
+2. Spare parts and accessories inventory management.
+3. Garage and workshop management.
+4. Customer management.
+5. Motorcycle service history.
+6. Job card management.
+7. Motorcycle sales.
+8. Spare parts and accessories sales.
+9. Supplier and purchase management.
+10. Billing and payment management.
+11. Stock tracking and automatic stock deduction.
+12. Business reports and analytics.
+
+The objective is to create a genuine, practical, staff-friendly software product that a real motorcycle showroom and service center could use daily.
+
+**Important: This is a frontend implementation task in Lovable.**
+
+Focus on building the complete user interface, navigation, dashboards, forms, tables, modals, workflows, interactions, and realistic frontend data handling.
+
+Do not build a public-facing customer website in this project. This is the internal management system.
+
+---
+
+# 2. Design Philosophy — Extremely Important
+
+The software must look like a real business application developed by an experienced software company for a motorcycle dealership.
+
+It must NOT look like a generic AI-generated dashboard template.
+
+## Design characteristics
+
+- Simple.
+- Professional.
+- Clean.
+- Practical.
+- Easy to understand.
+- Easy to use.
+- Staff-friendly.
+- Admin-friendly.
+- Efficient for daily operations.
+- Realistic.
+- Minimal and functional.
+
+Avoid:
+
+- Excessive gradients.
+- Oversized decorative headings.
+- Huge rounded cards everywhere.
+- Unnecessary animations.
+- Glassmorphism.
+- Excessive shadows.
+- Funky colors.
+- AI-generated dashboard aesthetics.
+- Excessive empty space.
+- Overly complicated charts.
+- Decorative illustrations.
+- Random icons.
+- Fancy dashboard widgets that have no practical purpose.
+
+This is software used by real employees who need to work quickly.
+
+The interface should prioritize functionality and clarity over visual decoration.
+
+## Visual Style
+
+Use a restrained business application design.
+
+Suggested design direction:
+
+- White or very light gray main background.
+- Dark charcoal sidebar.
+- Neutral gray borders.
+- Black or dark gray text.
+- One restrained accent color inspired by motorcycle showroom branding.
+- Red/orange may be used selectively for important actions, warnings, or branding.
+- Green for successful operations.
+- Yellow/orange for warnings.
+- Red for errors or critical inventory alerts.
+
+Do not use colors excessively.
+
+## Typography
+
+Use a clean, readable professional font such as:
+
+- Inter.
+- Manrope.
+- IBM Plex Sans.
+
+Use consistent typography throughout the application.
+
+## Components
+
+Use:
+
+- Compact tables.
+- Simple cards.
+- Practical forms.
+- Clear labels.
+- Small status badges.
+- Useful dropdowns.
+- Accessible modals.
+- Searchable selectors.
+- Consistent buttons.
+
+Use rounded corners moderately. Avoid making every component excessively rounded.
+
+## Images
+
+**Do not generate AI images.**
+
+This is an internal business management system, not a promotional website.
+
+Where images are required:
+
+- Use simple image placeholders.
+- Use a neutral product placeholder.
+- Use the same placeholder image consistently where appropriate.
+- Allow staff to upload actual product images.
+- Use existing project assets if available.
+
+Do not create fake motorcycle photography, fake showroom photos, or AI-generated product images.
+
+The system should remain functional even when no product images are uploaded.
+
+---
+
+# 3. Technology and Frontend Requirements
+
+Use Lovable's supported frontend stack.
+
+Preferred:
+
+- React.
+- TypeScript.
+- Tailwind CSS.
+- shadcn/ui.
+- Lucide icons.
+- React Hook Form.
+- Zod validation.
+- TanStack Table, if appropriate.
+- Reusable components.
+
+Use the existing project architecture if one already exists.
+
+Do not unnecessarily rebuild existing components.
+
+The frontend should be structured so that a backend can be connected later.
+
+If a backend already exists, inspect its available API and integrate with it rather than creating duplicate data models.
+
+For frontend demonstration, use realistic mock data and a centralized data/service layer.
+
+Do not scatter hardcoded business data throughout individual components.
+
+---
+
+# 4. Application Structure
+
+Create a single internal portal.
+
+Suggested structure:
+
+```text
+CF Motor Management System
+│
+├── Authentication
+│   └── Login
+│
+├── Admin Dashboard
+│
+├── Service Dashboard
+│
+├── Sales Dashboard
+│
+├── Inventory
+│   ├── Motorcycles
+│   ├── Spare Parts
+│   ├── Accessories
+│   └── Stock Movements
+│
+├── Garage / Workshop
+│   ├── Service Bookings
+│   ├── Job Cards
+│   ├── Service History
+│   ├── Vehicle History
+│   └── Workshop Management
+│
+├── Sales
+│   ├── New Sale
+│   ├── Motorcycle Sales
+│   ├── Spare Parts Sales
+│   ├── Accessories Sales
+│   └── Sales History
+│
+├── Customers
+│   ├── Customer Directory
+│   ├── Customer Profile
+│   ├── Vehicle Ownership
+│   └── Customer History
+│
+├── Suppliers
+│   ├── Supplier Directory
+│   ├── Purchase Orders
+│   └── Purchase History
+│
+├── Billing & Payments
+│
+├── Reports
+│
+├── Notifications
+│
+└── Settings
+```
+
+The final navigation should be organized logically and avoid overwhelming staff.
+
+---
+
+# 5. Authentication and Role-Based Access Control
+
+## Shared Login Portal
+
+Create one login page for all users.
+
+Login fields:
+
+- Email or username.
+- Password.
+- Show/hide password.
+- Remember me.
+- Login button.
+- Forgot password.
+- Loading state.
+- Error messages.
+
+Keep the login page simple and professional.
+
+Do not create separate login pages for Admin, Service Staff, and Sales Staff.
+
+## Role-Based Redirection
+
+After login:
+
+- Admin → Admin Dashboard.
+- Service Staff → Service Dashboard.
+- Sales Staff → Sales Dashboard.
+
+The role should be determined from the authenticated user's account, not from a role selector on the login screen.
+
+Do not allow users to select Admin or Staff during login.
+
+## Roles
+
+### Admin
+
+Admin has complete access to the system.
+
+Admin can:
+
+- View all dashboards.
+- Manage all users.
+- Create staff accounts.
+- Edit staff roles.
+- Manage inventory.
+- Manage purchases.
+- Manage suppliers.
+- Manage motorcycle stock.
+- Manage spare parts.
+- Manage accessories.
+- Manage job cards.
+- Manage customers.
+- Manage vehicle histories.
+- Manage sales.
+- Manage discounts.
+- Manage payments.
+- Manage reports.
+- Manage pricing.
+- View costs and profit.
+- Modify system settings.
+- Override authorized operations.
+- View all activity logs.
+
+Admin must have all capabilities available to Service Staff and Sales Staff.
+
+### Service Staff
+
+Service Staff can access:
+
+- Service Dashboard.
+- Motorcycle inventory.
+- Spare parts inventory.
+- Accessories inventory.
+- Purchase and stock receiving.
+- Supplier information, as permitted.
+- Job cards.
+- Customer information.
+- Vehicle information.
+- Service history.
+- Workshop activities.
+- Stock adjustments, subject to permissions.
+- Service-related reports.
+
+Service Staff should not automatically access:
+
+- Full business profit reports.
+- Sensitive financial information.
+- User permission management.
+- Administrative system settings.
+
+### Sales Staff
+
+Sales Staff can access:
+
+- Sales Dashboard.
+- Motorcycle catalog.
+- Spare parts catalog.
+- Accessories catalog.
+- Customer directory.
+- New sales.
+- Sales history.
+- Invoices.
+- Payment recording.
+- Job cards related to sales.
+- Customer inquiries.
+- Authorized discounts.
+
+Sales Staff should not automatically access:
+
+- Supplier purchase costs.
+- Full inventory valuation.
+- Sensitive profit reports.
+- Staff permissions.
+- Administrative system settings.
+
+## Permissions
+
+Create a permission structure that supports:
+
+- View.
+- Create.
+- Edit.
+- Delete.
+- Approve.
+- Cancel.
+- Manage payments.
+- View cost price.
+- View profit.
+- Apply discounts.
+- Adjust stock.
+
+Admin should be able to configure permissions for individual staff members.
+
+The UI should hide unauthorized menu items and actions.
+
+For example:
+
+- Sales Staff may see selling price but not supplier cost price.
+- Service Staff may manage stock but not see company-wide profit.
+- Admin sees all fields and controls.
+
+For a frontend prototype, implement role-based UI behavior using a centralized authentication and permission context.
+
+If the project connects to a backend, enforce permissions server-side as well. Frontend role checks alone are not sufficient security.
+
+---
+
+# 6. Admin Dashboard
+
+Create a professional dashboard for the owner or administrator.
+
+The admin dashboard should provide a clear overview of the entire business.
+
+## Dashboard Summary
+
+Display useful metrics:
+
+- Total motorcycles.
+- Motorcycles in stock.
+- Motorcycles reserved.
+- Motorcycles sold.
+- Total spare parts.
+- Total accessories.
+- Low-stock items.
+- Out-of-stock items.
+- Today's sales.
+- Monthly sales.
+- Today's service jobs.
+- Pending job cards.
+- Completed services.
+- Pending payments.
+- Total customers.
+- New customers.
+- Active suppliers.
+
+## Dashboard Layout
+
+Use a compact dashboard.
+
+At the top:
+
+- Greeting.
+- Current date.
+- Search.
+- Notification icon.
+- Profile menu.
+
+Below:
+
+- Important summary cards.
+- Recent sales.
+- Recent job cards.
+- Low-stock alerts.
+- Pending service jobs.
+- Recent inventory movements.
+
+## Charts
+
+Include practical charts:
+
+- Monthly sales.
+- Sales by category.
+- Service jobs over time.
+- Inventory category distribution.
+
+Charts must be simple and readable.
+
+Do not fill the dashboard with unnecessary charts.
+
+## Admin Quick Actions
+
+Provide buttons for:
+
+- Add Motorcycle.
+- Add Spare Part.
+- Add Accessory.
+- Record Purchase.
+- Create Job Card.
+- New Sale.
+- Add Customer.
+- Add Supplier.
+
+---
+
+# 7. Service Staff Dashboard
+
+Create a separate dashboard optimized for workshop and inventory operations.
+
+Service staff should immediately understand what needs to be done.
+
+## Dashboard Summary
+
+Display:
+
+- Today's service jobs.
+- Pending job cards.
+- In-progress services.
+- Completed services.
+- Vehicles waiting for service.
+- Low-stock spare parts.
+- Recently received inventory.
+- Today's service schedule.
+
+## Quick Actions
+
+- Create Job Card.
+- Find Customer.
+- Find Motorcycle.
+- Record Service.
+- Receive Stock.
+- Add Spare Part.
+- Add Accessory.
+- Update Inventory.
+
+## Today's Workshop
+
+Display a list of active jobs:
+
+| Job Card | Customer | Motorcycle | Service Type | Status |
+| -------- | -------- | ---------- | ------------ | ------ |
+
+Allow staff to quickly:
+
+- Open a job card.
+- Update service status.
+- Add notes.
+- Add spare parts.
+- Record labor.
+- Complete service.
+
+---
+
+# 8. Sales Staff Dashboard
+
+Create a separate dashboard for sales staff.
+
+## Dashboard Summary
+
+Display:
+
+- Today's sales.
+- Monthly sales.
+- Motorcycle sales.
+- Spare parts sales.
+- Accessories sales.
+- Pending payments.
+- Recent transactions.
+- Customer inquiries.
+
+## Quick Actions
+
+- New Sale.
+- Sell Motorcycle.
+- Sell Spare Parts.
+- Sell Accessories.
+- Find Customer.
+- Add Customer.
+- View Sales History.
+
+## Sales Interface
+
+The sales dashboard should prioritize speed.
+
+Use a clean POS-style interface.
+
+Sales staff should be able to:
+
+1. Search products.
+2. Select products.
+3. Add them to a cart.
+4. Adjust quantity.
+5. Apply an authorized discount.
+6. Select customer.
+7. Record payment.
+8. Generate invoice.
+9. Complete sale.
+
+The system must automatically update inventory after successful payment verification.
+
+---
+
+# 9. Centralized Inventory Management
+
+This is one of the most important modules.
+
+All motorcycles, spare parts, and accessories must be managed from a single inventory system.
+
+The public website and internal management system should eventually use the same centralized inventory data.
+
+## Inventory Categories
+
+Create three primary inventory categories:
+
+### A. Motorcycles
+
+Examples:
+
+- KTM.
+- CFMoto.
+- Royal Enfield.
+- Other motorcycle brands managed by CF Motor.
+
+Do not assume every brand is available.
+
+### B. Spare Parts
+
+Examples:
+
+- Disc brake.
+- Brake pad.
+- Chain.
+- Sprocket.
+- Chain sprocket set.
+- Shock absorber.
+- Clutch plates.
+- Air filter.
+- Oil filter.
+- Spark plug.
+- Engine oil.
+- Tires.
+- Tubes.
+- Bearings.
+- Cables.
+- Bulbs.
+- Battery.
+- Other mechanical parts.
+
+### C. Accessories
+
+Examples:
+
+- Helmet.
+- Riding jacket.
+- Gloves.
+- Boots.
+- Riding pants.
+- Luggage.
+- Phone holder.
+- Protective equipment.
+- Other motorcycle accessories.
+
+All products must be configurable.
+
+---
+
+# 10. Inventory Management Interface
+
+Create a dedicated inventory page.
+
+## Inventory Table
+
+Display:
+
+- Product image.
+- Product name.
+- SKU.
+- Category.
+- Brand.
+- Model compatibility.
+- Quantity in stock.
+- Cost price.
+- Selling price.
+- Discount.
+- Stock value.
+- Status.
+- Actions.
+
+Admin and authorized Service Staff can view cost price.
+
+Sales Staff should not see cost price unless permission is granted.
+
+## Search and Filters
+
+Support:
+
+- Search by product name.
+- Search by SKU.
+- Search by barcode.
+- Category filter.
+- Brand filter.
+- Compatibility filter.
+- Stock status filter.
+- Supplier filter.
+
+## Stock Status
+
+Use statuses:
+
+- In Stock.
+- Low Stock.
+- Out of Stock.
+- Reserved.
+- Discontinued.
+
+Low-stock threshold should be configurable.
+
+## Inventory Actions
+
+- Add Product.
+- Edit Product.
+- View Details.
+- Update Stock.
+- Record Purchase.
+- Stock Adjustment.
+- View Stock History.
+- Archive Product.
+
+Avoid deleting products that have existing sales or service history.
+
+Use archive/deactivate behavior when appropriate.
+
+---
+
+# 11. Add / Edit Inventory Product
+
+Create a detailed product form.
+
+## Basic Information
+
+- Product name.
+- SKU.
+- Barcode.
+- Category.
+- Brand.
+- Product type.
+- Description.
+- Product image.
+- Supplier.
+- Compatible motorcycle brands.
+- Compatible motorcycle models.
+- Product status.
+
+## Pricing
+
+- Cost price.
+- Selling price.
+- Discount percentage.
+- Discount amount.
+- Minimum selling price.
+- Profit margin.
+- Estimated profit.
+
+The system should calculate:
+
+```text
+Profit = Selling Price - Cost Price
+```
+
+For discount calculations:
+
+```text
+Final Selling Price = Selling Price - Discount
+```
+
+Support percentage and fixed-amount discounts where appropriate.
+
+Admin can configure which roles can see profit information.
+
+## Inventory
+
+- Current stock.
+- Minimum stock threshold.
+- Stock location.
+- Shelf or storage location.
+- Initial stock quantity.
+- Stock unit.
+
+## Important
+
+Do not calculate stock changes by simply overwriting quantities.
+
+Use inventory movement records.
+
+Each stock change should have:
+
+- Product.
+- Quantity change.
+- Movement type.
+- Reference.
+- User.
+- Date and time.
+- Reason.
+
+---
+
+# 12. Purchase and Supplier Management
+
+Service Staff and Admin must be able to record purchases from suppliers.
+
+## Supplier Directory
+
+Create a supplier management module.
+
+Supplier fields:
+
+- Supplier name.
+- Company name.
+- Contact person.
+- Phone.
+- Email.
+- Address.
+- Supplier category.
+- Notes.
+- Status.
+
+## Purchase Entry
+
+When CF Motor purchases motorcycles, spare parts, or accessories from a supplier, staff should record the purchase.
+
+Purchase form:
+
+- Supplier.
+- Purchase date.
+- Invoice number.
+- Product.
+- SKU.
+- Quantity purchased.
+- Cost price.
+- Selling price.
+- Discount.
+- Tax, if applicable.
+- Total purchase cost.
+- Payment status.
+- Notes.
+- Invoice attachment.
+
+## Purchase Workflow
+
+1. Staff selects supplier.
+2. Staff selects products or adds new products.
+3. Staff enters quantity.
+4. Staff enters cost price.
+5. Staff enters selling price.
+6. Staff enters relevant discounts.
+7. Staff uploads purchase invoice, if available.
+8. Staff saves purchase.
+9. Stock is updated through inventory movements.
+10. Purchase appears in purchase history.
+
+## Purchase Status
+
+- Draft.
+- Pending.
+- Received.
+- Partially Received.
+- Completed.
+- Cancelled.
+
+Stock should only increase when the relevant inventory is received and confirmed.
+
+Do not add stock twice if a purchase is edited or received again.
+
+---
+
+# 13. Motorcycle Inventory Management
+
+Create a separate motorcycle inventory module.
+
+Motorcycles require more information than spare parts.
+
+## Motorcycle Information
+
+- Brand.
+- Model.
+- Model year.
+- Engine displacement.
+- Color.
+- Variant.
+- Motorcycle image.
+- Description.
+- VIN / chassis number.
+- Engine number.
+- Registration number, if available.
+- Purchase supplier.
+- Purchase date.
+- Cost price.
+- Selling price.
+- Discount.
+- Expected profit.
+- Stock status.
+- Location.
+- Warranty details.
+- Purchase invoice.
+
+## Individual Motorcycle Tracking
+
+Each physical motorcycle must be individually identifiable.
+
+Use:
+
+- Motorcycle ID.
+- VIN / chassis number.
+- Engine number.
+- Model.
+- Color.
+- Inventory status.
+
+Do not treat multiple physical motorcycles as one generic quantity when they have unique chassis and engine numbers.
+
+## Motorcycle Status
+
+- In Transit.
+- In Stock.
+- Reserved.
+- Sold.
+- Delivered.
+- Under Inspection.
+- Unavailable.
+
+## Motorcycle Stock Updates
+
+When a motorcycle is purchased:
+
+- Create its individual inventory record.
+- Record purchase cost.
+- Record supplier.
+- Record chassis number.
+- Record engine number.
+- Set stock status.
+
+When a motorcycle is sold:
+
+- Associate the sale with the exact motorcycle.
+- Record the buyer.
+- Record the payment.
+- Update stock status.
+- Mark the motorcycle as sold.
+- Preserve its complete historical record.
+
+---
+
+# 14. Customer Management
+
+Create a centralized customer directory.
+
+## Customer Information
+
+- Customer ID.
+- Full name.
+- Phone number.
+- Email.
+- Address.
+- Date of birth, optional.
+- Customer type.
+- Notes.
+- Registration date.
+
+For Nepal:
+
+- Support +977 phone numbers.
+- Nepal address formatting.
+- Optional province, district, municipality, and ward fields.
+
+Do not require unnecessary personal information.
+
+## Customer Profile
+
+Each customer profile should include:
+
+### Overview
+
+- Customer details.
+- Contact information.
+- Total purchases.
+- Total service visits.
+- Outstanding payments.
+- Customer since.
+
+### Motorcycle Ownership
+
+Display:
+
+- Motorcycles owned.
+- Brand.
+- Model.
+- Chassis number.
+- Engine number.
+- Registration number.
+- Purchase date.
+- Warranty information.
+
+### Sales History
+
+Display:
+
+- Motorcycle purchases.
+- Spare parts purchases.
+- Accessories purchases.
+- Invoices.
+- Payment history.
+
+### Service History
+
+Display:
+
+- Previous service visits.
+- Job cards.
+- Service dates.
+- Problems reported.
+- Repairs performed.
+- Parts used.
+- Labor charges.
+- Total service cost.
+
+Customer history must be preserved even when a customer purchases a different motorcycle.
+
+---
+
+# 15. Motorcycle and Vehicle History
+
+Create a complete vehicle history system.
+
+Every motorcycle must have a permanent history record.
+
+## Vehicle Profile
+
+Display:
+
+- Motorcycle image.
+- Brand.
+- Model.
+- Color.
+- VIN / chassis number.
+- Engine number.
+- Registration number.
+- Current owner.
+- Purchase date.
+- Warranty.
+- Current status.
+
+## Vehicle History Timeline
+
+Display a chronological timeline containing:
+
+- Motorcycle purchase.
+- Stock arrival.
+- Customer sale.
+- Delivery.
+- Service visits.
+- Repairs.
+- Parts replacements.
+- Warranty claims.
+- Inspections.
+- Ownership updates.
+- Relevant notes.
+
+## Service Records
+
+Each service record must include:
+
+- Service date.
+- Job card number.
+- Customer.
+- Motorcycle.
+- Odometer reading.
+- Problems reported.
+- Diagnosis.
+- Work performed.
+- Spare parts used.
+- Labor.
+- Service cost.
+- Technician.
+- Completion status.
+
+## Important
+
+Vehicle history must never disappear when the motorcycle is sold or transferred to a different customer.
+
+Keep a permanent history associated with the motorcycle's unique chassis/VIN identifier.
+
+---
+
+# 16. Garage and Workshop Management
+
+Create a complete garage management module.
+
+The garage module is primarily used by Service Staff.
+
+## Service Dashboard
+
+Display:
+
+- Today's service appointments.
+- Vehicles waiting.
+- Jobs in progress.
+- Completed jobs.
+- Delayed jobs.
+- Available mechanics.
+- Pending spare parts.
+- Recent service activity.
+
+## Service Workflow
+
+A typical service workflow:
+
+1. Customer arrives.
+2. Staff searches or creates customer.
+3. Staff identifies motorcycle.
+4. Staff records chassis number or vehicle ID.
+5. Staff records odometer.
+6. Staff records customer complaints.
+7. Staff creates job card.
+8. Technician begins inspection.
+9. Technician records diagnosis.
+10. Technician adds required parts.
+11. Technician records work performed.
+12. Staff records labor and charges.
+13. Job card is completed.
+14. Customer receives invoice.
+15. Payment is recorded.
+16. Vehicle history is updated.
+17. Customer service history is updated.
+
+## Service Status
+
+- Scheduled.
+- Checked In.
+- Waiting.
+- In Progress.
+- Waiting for Parts.
+- Ready for Inspection.
+- Completed.
+- Delivered.
+- Cancelled.
+
+Use clear status badges.
+
+---
+
+# 17. Job Card Management
+
+This is a core requirement.
+
+Create a dedicated Job Card module.
+
+A job card represents the service or repair work performed on a motorcycle.
+
+## Job Card Creation
+
+When staff creates a job card, capture:
+
+### Job Card Information
+
+- Job card number.
+- Date.
+- Customer name.
+- Customer phone.
+- Motorcycle brand.
+- Motorcycle model.
+- Motorcycle color.
+- Registration number.
+- Chassis number.
+- Engine number.
+- Odometer reading.
+- Service type.
+- Assigned technician.
+- Job status.
+
+### Customer Complaint
+
+Display a field:
+
+**Customer Reported Problems**
+
+Allow staff to record multiple problems.
+
+Examples:
+
+- Brake noise.
+- Engine vibration.
+- Chain noise.
+- Starting issue.
+- Oil leakage.
+- General servicing.
+
+### Diagnosis
+
+Field:
+
+**Technician Diagnosis**
+
+Allow staff to record the actual problem identified.
+
+### Work Performed
+
+Field:
+
+**Work Done / Solutions**
+
+Allow multiple repair activities.
+
+Examples:
+
+- Oil replacement.
+- Brake adjustment.
+- Chain adjustment.
+- Filter replacement.
+- General servicing.
+
+### Spare Parts Used
+
+Allow staff to add spare parts from inventory.
+
+Each line item should include:
+
+- Part name.
+- SKU.
+- Quantity.
+- Cost price, restricted by role.
+- Selling price.
+- Discount.
+- Total.
+
+When parts are added to a job card, they should be reserved or deducted according to the configured workshop workflow.
+
+Do not deduct stock multiple times.
+
+### Labor
+
+Record:
+
+- Labor description.
+- Technician.
+- Labor charge.
+- Time spent, optional.
+
+### Additional Information
+
+- Accessories purchased.
+- Warranty claim.
+- Service notes.
+- Internal staff notes.
+- Customer-visible notes.
+- Photos or attachments, optional.
+
+---
+
+# 18. Automatic Daily Job Card Generation
+
+The user specifically requires daily job cards to be automatically generated around 10:00 AM.
+
+Implement this as a configurable daily job card generation feature.
+
+## Daily Generation
+
+At the configured time:
+
+- Generate daily job card records for eligible scheduled service appointments.
+- Include the scheduled customer.
+- Include motorcycle information.
+- Include chassis number.
+- Include engine number.
+- Include customer complaints if provided.
+- Include planned service details.
+- Include relevant scheduled parts, if available.
+
+## Default Schedule
+
+Default:
+
+10:00 AM
+Nepal Time: Asia/Kathmandu
+
+The time should be configurable in system settings.
+
+## Important Workflow Rules
+
+Automatic generation must not create duplicate job cards.
+
+Use:
+
+- Scheduled appointment ID.
+- Generation date.
+- Unique job card identifier.
+
+If a job card already exists for that appointment and date, do not generate another.
+
+## Job Card Daily View
+
+Create a daily workshop view.
+
+Staff should be able to:
+
+- View today's generated job cards.
+- Open the card.
+- Update details.
+- Assign technicians.
+- Add parts.
+- Start work.
+- Complete work.
+
+## Job Card Design
+
+The job card should look like a genuine workshop job sheet.
+
+Use a clean printable layout.
+
+It should be possible to print or export the job card later.
+
+Do not design it like a decorative social media poster.
+
+It is a professional workshop document.
+
+---
+
+# 19. Spare Parts and Accessories Sales
+
+Create a sales module for selling:
+
+- Motorcycles.
+- Spare parts.
+- Accessories.
+
+## New Sale Interface
+
+Create a practical POS-style sales screen.
+
+### Step 1: Select Category
+
+- Motorcycle.
+- Spare Parts.
+- Accessories.
+
+### Step 2: Search Product
+
+Support:
+
+- Product name.
+- SKU.
+- Barcode.
+- Motorcycle model.
+- Brand.
+
+### Step 3: Add to Cart
+
+Display:
+
+- Product.
+- Image.
+- SKU.
+- Quantity.
+- Unit price.
+- Discount.
+- Total.
+
+### Step 4: Customer
+
+Select:
+
+- Existing customer.
+- New customer.
+- Walk-in customer, if permitted.
+
+### Step 5: Discount
+
+Allow authorized Sales Staff to apply discounts.
+
+Discount rules:
+
+- Admin sets maximum discount limits.
+- Sales Staff can discount only within permitted limits.
+- Larger discounts require Admin approval.
+- Record who applied the discount.
+- Record original price and final price.
+
+### Step 6: Payment
+
+Support payment methods appropriate for Nepal:
+
+- Cash.
+- Bank transfer.
+- Card, if available.
+- QR payment / digital wallet, if available.
+- Partial payment, if permitted.
+
+Do not falsely claim integration with payment gateways.
+
+For frontend demonstration, payment methods can be recorded manually.
+
+### Step 7: Complete Sale
+
+After payment is successfully verified:
+
+- Generate invoice.
+- Record payment.
+- Update inventory.
+- Record stock movement.
+- Update customer history.
+- Update motorcycle status if a motorcycle was sold.
+- Save transaction history.
+
+---
+
+# 20. Payment Verification and Stock Deduction
+
+This requirement is critical.
+
+**Stock must not be deducted simply because a user opens the sales page or adds an item to the cart.**
+
+## Correct Workflow
+
+1. Staff creates sale.
+2. Products are added to cart.
+3. Quantities are validated.
+4. Payment is recorded.
+5. Payment is verified or authorized.
+6. Sale is finalized.
+7. Stock is deducted.
+8. Invoice is generated.
+9. Customer history is updated.
+
+For partial payment:
+
+- Follow configured business rules.
+- Do not automatically assume partial payment means the sale is completed.
+- Support Admin-configured payment and stock deduction policies.
+
+## Stock Consistency
+
+Prevent:
+
+- Negative inventory.
+- Duplicate stock deduction.
+- Duplicate invoice creation.
+- Duplicate payment recording.
+- Overselling unavailable stock.
+
+Use transaction-safe backend behavior when backend integration is implemented.
+
+For the frontend prototype, simulate this workflow using centralized state and clear status transitions.
+
+---
+
+# 21. Discounts and Profit Management
+
+Create a controlled discount system.
+
+## Admin
+
+Admin can:
+
+- Configure maximum discount.
+- Configure discount by category.
+- Set minimum selling price.
+- Approve exceptions.
+- View cost and profit.
+
+## Sales Staff
+
+Sales Staff can:
+
+- Apply discounts within their permission limit.
+- View the final selling price.
+- Request approval for additional discounts.
+
+Sales Staff should not see profit calculations unless explicitly authorized.
+
+## Profit Calculations
+
+For a sale:
+
+```text
+Revenue = Final Selling Price × Quantity
+
+Cost = Product Cost Price × Quantity
+
+Gross Profit = Revenue - Cost
+```
+
+For motorcycle sales, calculate profit based on the individual motorcycle's purchase cost.
+
+For job cards, track parts cost and labor revenue separately where applicable.
+
+Clearly distinguish:
+
+- Revenue.
+- Gross profit.
+- Net profit.
+
+Do not call gross profit net profit.
+
+---
+
+# 22. Billing and Invoice Management
+
+Create a billing module.
+
+## Invoice Details
+
+- Invoice number.
+- Customer.
+- Products.
+- Quantity.
+- Original price.
+- Discount.
+- Final price.
+- Tax, if applicable.
+- Total.
+- Payment method.
+- Payment status.
+- Date.
+- Staff member.
+- Related job card, if applicable.
+
+## Invoice Status
+
+- Draft.
+- Unpaid.
+- Partially Paid.
+- Paid.
+- Cancelled.
+- Refunded, if supported.
+
+## Invoice Actions
+
+- View.
+- Print.
+- Download PDF, if supported.
+- Record payment.
+- View payment history.
+- Cancel, subject to permission.
+
+Use a professional invoice layout suitable for CF Motor.
+
+Do not fabricate legal tax invoice requirements. Keep tax fields configurable until verified against applicable Nepal requirements.
+
+---
+
+# 23. Notifications and Alerts
+
+Create an internal notification system.
+
+Notifications should include:
+
+- Low stock.
+- Out-of-stock product.
+- New job card.
+- Job card overdue.
+- Service completed.
+- Purchase received.
+- Payment pending.
+- Payment verified.
+- Motorcycle sold.
+- Discount approval required.
+
+## Notification Interface
+
+Use:
+
+- Notification bell.
+- Unread count.
+- Notification dropdown.
+- Notification history.
+
+Users should only receive relevant notifications according to their role.
+
+---
+
+# 24. Reports and Analytics
+
+Create a Reports section for Admin and authorized users.
+
+## Inventory Reports
+
+- Current stock.
+- Low stock.
+- Out-of-stock products.
+- Inventory valuation.
+- Stock movement.
+- Purchase history.
+- Product profitability.
+
+## Sales Reports
+
+- Daily sales.
+- Monthly sales.
+- Motorcycle sales.
+- Spare parts sales.
+- Accessories sales.
+- Sales by employee.
+- Sales by category.
+- Discounts.
+- Outstanding payments.
+
+## Service Reports
+
+- Daily job cards.
+- Monthly service jobs.
+- Completed services.
+- Pending services.
+- Spare parts consumed.
+- Labor charges.
+- Service revenue.
+- Technician activity.
+
+## Customer Reports
+
+- New customers.
+- Repeat customers.
+- Customer purchase history.
+- Service frequency.
+
+Use date filters.
+
+Do not show sensitive financial reports to unauthorized roles.
+
+---
+
+# 25. Search and Global Navigation
+
+Create a professional application layout.
+
+## Sidebar
+
+Use a compact sidebar with:
+
+- Dashboard.
+- Inventory.
+- Garage / Workshop.
+- Job Cards.
+- Customers.
+- Sales.
+- Suppliers.
+- Purchases.
+- Billing.
+- Reports.
+- Settings.
+
+Sidebar items should change based on user permissions.
+
+## Header
+
+Include:
+
+- Global search.
+- Notification bell.
+- Current user.
+- Role label.
+- Profile menu.
+- Logout.
+
+## Global Search
+
+Allow searching:
+
+- Customers.
+- Motorcycles.
+- Chassis numbers.
+- Engine numbers.
+- Registration numbers.
+- Job card numbers.
+- Products.
+- SKU.
+- Invoices.
+
+This is particularly important for quickly finding a customer's motorcycle or previous job card.
+
+---
+
+# 26. UI/UX Details
+
+Make the application extremely easy to use.
+
+## Forms
+
+- Clear labels.
+- Logical field grouping.
+- Required field indicators.
+- Inline validation.
+- Helpful error messages.
+- Save and Cancel buttons.
+- Loading states.
+- Success messages.
+- Confirmation for destructive actions.
+
+## Tables
+
+- Search.
+- Filter.
+- Sort.
+- Pagination.
+- Clear status badges.
+- Row actions.
+- Empty states.
+- Loading states.
+
+## Modals
+
+Use modals for:
+
+- Quick customer creation.
+- Quick product creation.
+- Discount approval.
+- Stock adjustments.
+- Payment recording.
+
+Use full pages for complex workflows such as:
+
+- Job card creation.
+- Motorcycle registration.
+- New sale.
+- Purchase receiving.
+
+## Confirmation
+
+Before:
+
+- Cancelling a sale.
+- Cancelling a job card.
+- Adjusting stock.
+- Deleting or archiving records.
+
+Show a clear confirmation dialog.
+
+---
+
+# 27. Frontend Data Architecture
+
+Build a centralized frontend data layer.
+
+Do not keep separate hardcoded data in:
+
+- Inventory page.
+- Sales page.
+- Job cards.
+- Customer history.
+- Dashboard.
+
+These pages must reference the same data source.
+
+## Suggested Entities
+
+```ts
+User
+Customer
+Motorcycle
+MotorcycleVariant
+VehicleOwnership
+InventoryProduct
+InventoryMovement
+Supplier
+Purchase
+PurchaseItem
+Sale
+SaleItem
+Payment
+Invoice
+JobCard
+JobCardPart
+ServiceRecord
+Technician
+Notification
+```
+
+Use existing project models if available.
+
+## Data Relationships
+
+- A customer can own multiple motorcycles.
+- A motorcycle has a permanent chassis/VIN identity.
+- A motorcycle can have many service records.
+- A motorcycle can have multiple ownership records over time.
+- A customer can have multiple job cards.
+- A job card belongs to a customer and motorcycle.
+- A job card can consume multiple spare parts.
+- A product can have multiple stock movements.
+- A supplier can have multiple purchases.
+- A sale can contain multiple products.
+- A sale can have one or more payments, depending on payment rules.
+
+---
+
+# 28. Important Frontend Prototype Requirements
+
+Because this is being built in Lovable, create a functional frontend prototype.
+
+Do not leave the application as static screens.
+
+Implement:
+
+- Login simulation.
+- Role-based dashboard navigation.
+- Search and filtering.
+- Add/edit forms.
+- Product selection.
+- Stock receiving.
+- Job card creation.
+- Job card status updates.
+- Customer creation.
+- New sales.
+- Cart behavior.
+- Discount calculations.
+- Payment recording.
+- Stock deduction simulation.
+- Invoice preview.
+- Notifications.
+- Dashboard updates.
+
+Use centralized mock data and state management.
+
+Persist prototype changes using the appropriate supported frontend storage or backend integration.
+
+However:
+
+- Clearly separate mock data from production API services.
+- Do not pretend mock payment verification is real payment verification.
+- Do not claim frontend-only permissions provide production security.
+- Do not create fake successful external payment transactions.
+
+The system should be ready for future backend integration.
+
+---
+
+# 29. Suggested Pages
+
+Create these pages:
+
+1. Login.
+2. Admin Dashboard.
+3. Service Dashboard.
+4. Sales Dashboard.
+5. Inventory Overview.
+6. Motorcycle Inventory.
+7. Spare Parts Inventory.
+8. Accessories Inventory.
+9. Product Details.
+10. Add/Edit Product.
+11. Purchase Management.
+12. Supplier Directory.
+13. Customer Directory.
+14. Customer Details.
+15. Motorcycle Details.
+16. Vehicle Service History.
+17. Workshop Dashboard.
+18. Job Card List.
+19. Create Job Card.
+20. Job Card Details.
+21. New Sale / POS.
+22. Sales History.
+23. Invoice Details.
+24. Payment Management.
+25. Reports.
+26. Notifications.
+27. User Management.
+28. Settings.
+
+Do not overwhelm the sidebar by displaying every page separately if better grouping is possible.
+
+---
+
+# 30. Implementation Workflow
+
+Follow this process:
+
+### Step 1: Inspect the Existing Project
+
+- Review the existing code.
+- Identify current pages.
+- Identify reusable components.
+- Understand the current data structure.
+- Preserve existing working functionality.
+
+### Step 2: Build the Application Foundation
+
+- Shared login.
+- Role-based navigation.
+- Layout.
+- Sidebar.
+- Header.
+- UI components.
+- Centralized mock data.
+
+### Step 3: Build Inventory
+
+- Product list.
+- Motorcycle inventory.
+- Spare parts.
+- Accessories.
+- Purchase receiving.
+- Stock movement.
+
+### Step 4: Build Garage and Job Cards
+
+- Customer lookup.
+- Motorcycle lookup.
+- Job card creation.
+- Service workflow.
+- Vehicle history.
+- Daily job card view.
+
+### Step 5: Build Sales
+
+- POS.
+- Cart.
+- Discount system.
+- Payment recording.
+- Invoice.
+- Stock deduction.
+
+### Step 6: Build Admin
+
+- Staff management.
+- Reports.
+- Permissions.
+- Dashboard.
+- System settings.
+
+### Step 7: Refine the UI
+
+- Check all pages.
+- Improve consistency.
+- Remove unnecessary components.
+- Make forms easier to use.
+- Improve responsive layouts.
+- Test realistic workflows.
+
+Do not stop after generating the initial dashboard.
+
+---
+
+# 31. Final Acceptance Criteria
+
+The project is complete only when the following workflows work in the frontend:
+
+### Authentication
+
+- Admin, Service Staff, and Sales Staff use the same login.
+- Users see the correct dashboard based on their role.
+- Unauthorized actions are hidden or disabled.
+
+### Inventory
+
+- Staff can add spare parts.
+- Staff can add accessories.
+- Staff can record purchases.
+- Stock increases when received purchases are confirmed.
+- Stock movements are recorded.
+- Low-stock warnings appear.
+- Admin can manage motorcycle inventory.
+
+### Garage
+
+- Staff can find customers.
+- Staff can identify motorcycles using chassis or registration number.
+- Staff can create job cards.
+- Staff can add reported problems.
+- Staff can record diagnosis.
+- Staff can record work performed.
+- Staff can add spare parts.
+- Staff can update service status.
+- Service history updates correctly.
+- Customer history updates correctly.
+
+### Automatic Job Cards
+
+- Daily job cards can be generated at the configured time.
+- Default generation time is 10:00 AM Nepal time.
+- Duplicate job cards are prevented.
+- Staff can edit and complete generated job cards.
+
+### Sales
+
+- Sales Staff can sell motorcycles.
+- Sales Staff can sell spare parts.
+- Sales Staff can sell accessories.
+- Authorized discounts work.
+- Payment recording works.
+- Stock deduction occurs only at the configured sale completion point.
+- Invoices are generated.
+- Customer history updates.
+
+### Admin
+
+- Admin can access all modules.
+- Admin can manage staff.
+- Admin can manage permissions.
+- Admin can view costs and profits.
+- Admin can override permitted operations.
+- Admin can access all inventory, garage, and sales data.
+
+### UI
+
+- The interface looks professional and realistic.
+- It is simple and easy for staff to use.
+- It does not resemble a generic AI dashboard.
+- No AI-generated images are used.
+- Navigation works.
+- Forms work.
+- Tables work.
+- Search works.
+- Mobile and desktop layouts are usable.
+
+---
+
+# FINAL INSTRUCTION
+
+Build this as a genuine, practical, professional dealership management application.
+
+Prioritize **correct business workflows, usability, inventory accuracy, job card management, customer history, role-based access, and staff efficiency**.
+
+Do not focus only on visual appearance.
+
+The system must feel like software that a real motorcycle showroom and garage could use every day.
+
+Start by inspecting the existing project, then implement the complete application in a structured way.
+
+Do not stop at a plan, wireframe, or static dashboard. Build the actual interactive frontend and verify the main workflows.
