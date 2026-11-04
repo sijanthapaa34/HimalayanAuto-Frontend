@@ -46,7 +46,7 @@ export function AppShell() {
         <Header onMobileMenu={() => setMobileOpen(true)} />
         <main
           ref={scrollRef}
-          className="flex-1 min-h-0 overflow-y-scroll overscroll-contain [scrollbar-gutter:stable]"
+          className="flex-1 min-h-0 overflow-y-scroll overscroll-contain [scrollbar-gutter:stable] p-4 md:p-5"
         >
           <ViewRenderer />
         </main>
