@@ -46,8 +46,9 @@ export function LoginView() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-100 p-4">
-      <div className="w-full max-w-4xl grid md:grid-cols-2 rounded-lg overflow-hidden border border-slate-200 shadow-sm bg-white">
+    <div className="h-dvh overflow-y-scroll overscroll-contain bg-slate-100 [scrollbar-gutter:stable]">
+      <div className="min-h-full flex items-center justify-center p-4">
+        <div className="w-full max-w-4xl grid md:grid-cols-2 rounded-lg overflow-hidden border border-slate-200 shadow-sm bg-white">
         {/* Brand panel */}
         <div className="bg-[#171b22] text-white p-8 flex flex-col justify-between hidden md:flex">
           <div>
@@ -181,6 +182,7 @@ export function LoginView() {
               </div>
             </CardContent>
           </Card>
+        </div>
         </div>
       </div>
     </div>

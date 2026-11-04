@@ -89,7 +89,7 @@ export function Header({ onMobileMenu }: { onMobileMenu: () => void }) {
     type === "customer" ? Users : type === "motorcycle" ? Bike : type === "product" ? Package : type === "jobcard" ? ClipboardList : Receipt;
 
   return (
-    <header className="sticky top-0 z-40 h-14 bg-white border-b flex items-center gap-3 px-4 no-print">
+    <header className="shrink-0 z-40 h-14 bg-white border-b flex items-center gap-3 px-4 no-print">
       <Button variant="ghost" size="icon" className="h-8 w-8 md:hidden" onClick={onMobileMenu} aria-label="Open menu">
         <Menu className="h-4 w-4" />
       </Button>

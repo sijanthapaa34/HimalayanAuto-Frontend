@@ -123,6 +123,18 @@
     @apply bg-background text-foreground;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
+  /*
+   * The document itself NEVER scrolls. All page scrolling happens inside the
+   * app's <main> container (see app-shell.tsx), so the appearance/disappearance
+   * of a vertical scrollbar can never shift the header, sidebar or footer.
+   * It also keeps Radix's scroll-lock from measuring a scrollbar gap and
+   * compensating with a body margin when dialogs open.
+   */
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+  }
 }
 
 /* Compact, professional business-app scrollbar */
@@ -143,6 +155,15 @@
 
 /* Print support: printable documents (job cards, invoices) */
 @media print {
+  /* Restore normal document flow so long documents paginate correctly */
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+  }
+  main {
+    overflow: visible !important;
+  }
   body * {
     visibility: hidden;
   }

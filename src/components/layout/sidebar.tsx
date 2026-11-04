@@ -181,7 +181,7 @@ export function Sidebar({
     <>
       {/* Desktop */}
       <aside className={cn("hidden md:block shrink-0 transition-all duration-150", collapsed ? "w-14" : "w-52")}>
-        <div className="sticky top-0 h-screen">{content}</div>
+        <div className="h-full">{content}</div>
       </aside>
       {/* Mobile drawer */}
       {mobileOpen && (
