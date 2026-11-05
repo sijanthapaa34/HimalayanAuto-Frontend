@@ -18,6 +18,11 @@ import {
   Warehouse,
   Handshake,
   History,
+  Globe,
+  LayoutTemplate,
+  FileText,
+  MessageSquare,
+  MonitorPlay,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth, useNav } from "@/lib/store";
@@ -72,6 +77,18 @@ const NAV_SECTIONS: { heading: string; items: NavItem[] }[] = [
       { key: "customers", label: "Customers", icon: Users, view: "customers", roles: ["ADMIN", "SERVICE", "SALES"] },
       { key: "reports", label: "Reports", icon: BarChart3, view: "reports", roles: ["ADMIN", "SERVICE", "SALES"] },
       { key: "notifications", label: "Notifications", icon: Bell, view: "notifications", roles: ["ADMIN", "SERVICE", "SALES"] },
+    ],
+  },
+  {
+    heading: "Website Management",
+    items: [
+      { key: "website", label: "Website Overview", icon: Globe, view: "website", roles: ["ADMIN", "SERVICE"] },
+      { key: "website-motorcycles", label: "Motorcycle Listings", icon: Bike, view: "website-motorcycles", roles: ["ADMIN", "SERVICE"] },
+      { key: "website-products", label: "Parts on Website", icon: Package, view: "website-products", roles: ["ADMIN", "SERVICE"] },
+      { key: "website-inquiries", label: "Inquiries & Test Rides", icon: MessageSquare, view: "website-inquiries", roles: ["ADMIN", "SERVICE"] },
+      { key: "website-homepage", label: "Homepage & Banners", icon: LayoutTemplate, view: "website-homepage", roles: ["ADMIN"] },
+      { key: "website-content", label: "Pages & Settings", icon: FileText, view: "website-content", roles: ["ADMIN"] },
+      { key: "website-preview", label: "Preview Website", icon: MonitorPlay, view: "website-preview", roles: ["ADMIN"] },
     ],
   },
   {

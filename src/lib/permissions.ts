@@ -9,6 +9,8 @@ export const PERMISSION_KEYS = [
   "manage_users",       // staff management (admin only by default)
   "approve_discounts",  // approve pending discount sales
   "record_payments",    // record payments
+  "website_visibility", // manage what appears on the public website (listings visibility & website info)
+  "website_publish",    // publish website content: banners, homepage sections, pages & site settings
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
@@ -22,8 +24,10 @@ const DEFAULTS: Record<string, string[]> = {
     "manage_users",
     "approve_discounts",
     "record_payments",
+    "website_visibility",
+    "website_publish",
   ],
-  SERVICE: ["adjust_stock", "record_payments"],
+  SERVICE: ["adjust_stock", "record_payments", "website_visibility"],
   SALES: ["apply_discount", "record_payments"],
 };
 
@@ -56,6 +60,16 @@ export function canViewProfit(user: AuthUser | null): boolean {
   return can(user, "view_profit");
 }
 
+/** May manage which products/listings appear on the public website + their public info */
+export function canManageWebsiteVisibility(user: AuthUser | null): boolean {
+  return can(user, "website_visibility");
+}
+
+/** May publish website content: banners, homepage sections, pages & site settings */
+export function canPublishWebsite(user: AuthUser | null): boolean {
+  return can(user, "website_publish");
+}
+
 /** Which module views each role may access */
 export const ROLE_VIEWS: Record<string, string[]> = {
   ADMIN: ["*"],
@@ -80,6 +94,11 @@ export const ROLE_VIEWS: Record<string, string[]> = {
     "payments",
     "reports",
     "notifications",
+    // Website Management (limited, visibility-level access)
+    "website",
+    "website-motorcycles",
+    "website-products",
+    "website-inquiries",
   ],
   SALES: [
     "dashboard",

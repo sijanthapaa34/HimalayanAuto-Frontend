@@ -10,6 +10,15 @@ import { InventoryView, MotorcyclesView, ProductDetailsView, MotorcycleDetailsVi
 import { WorkshopView, JobCardsView, JobCardDetailsView, AppointmentsView } from "@/components/garage";
 import { POSView, SalesHistoryView, InvoiceDetailsView, PaymentsView } from "@/components/sales";
 import { CustomersView, CustomerDetailsView } from "@/components/customers";
+import {
+  WebsiteOverviewView,
+  WebsiteMotorcyclesView,
+  WebsiteProductsView,
+  WebsiteHomepageView,
+  WebsiteContentView,
+  WebsiteInquiriesView,
+  WebsitePreviewView,
+} from "@/components/website";
 import { useAuth, useNav } from "@/lib/store";
 
 export function ViewRenderer() {
@@ -70,6 +79,21 @@ export function ViewRenderer() {
       return <UsersView />;
     case "settings":
       return <SettingsView />;
+    // Website Management
+    case "website":
+      return <WebsiteOverviewView />;
+    case "website-motorcycles":
+      return <WebsiteMotorcyclesView />;
+    case "website-products":
+      return <WebsiteProductsView />;
+    case "website-homepage":
+      return <WebsiteHomepageView />;
+    case "website-content":
+      return <WebsiteContentView />;
+    case "website-inquiries":
+      return <WebsiteInquiriesView />;
+    case "website-preview":
+      return <WebsitePreviewView />;
     default:
       return <DashboardView />;
   }

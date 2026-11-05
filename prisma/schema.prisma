@@ -94,6 +94,15 @@ model Motorcycle {
   saleItems    SaleItem[]
   appointments ServiceAppointment[]
   purchaseItems PurchaseItem[]
+  // ----- Website listing (managed under Website Management) -----
+  websiteStatus      String    @default("UNPUBLISHED") // PUBLISHED, UNPUBLISHED
+  websiteFeatured    Boolean   @default(false)
+  websiteDescription String?
+  websiteImages      String    @default("[]") // JSON array of image URLs
+  websiteHighlights  String    @default("[]") // JSON array of highlight strings
+  websitePrice       Float?    // optional public price override (defaults to sellingPrice)
+  websitePublishedAt DateTime?
+  websiteInquiries   WebsiteInquiry[]
 }
 
 model Product {
@@ -125,6 +134,13 @@ model Product {
   saleItems        SaleItem[]
   jobCardParts     JobCardPart[]
   purchaseItems    PurchaseItem[]
+  // ----- Website visibility (managed under Website Management) -----
+  websiteVisible     Boolean  @default(false)
+  websiteFeatured    Boolean  @default(false)
+  websiteDescription String?
+  websiteImages      String   @default("[]") // JSON array of image URLs
+  websitePrice       Float?   // optional public price override (defaults to sellingPrice)
+  websiteInquiries   WebsiteInquiry[]
 }
 
 model InventoryMovement {
@@ -345,4 +361,74 @@ model Setting {
   id    String @id @default(cuid())
   key   String @unique
   value String
+}
+
+// =====================================================================
+// Website Management — content served to the public website.
+// Inventory records are REUSED (no duplicates): website fields live on
+// Motorcycle/Product themselves. Internal-only data (cost prices,
+// suppliers, margins) is never exposed through the website APIs.
+// =====================================================================
+
+model WebsiteBanner {
+  id        String   @id @default(cuid())
+  title     String
+  subtitle  String?
+  imageUrl  String?
+  ctaLabel  String?
+  ctaView   String?  // website section the CTA scrolls to (motorcycles, accessories, contact, ...)
+  sortOrder Int      @default(0)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model WebsiteSection {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  page      String   // HOME, ABOUT, CONTACT, SERVICES
+  title     String
+  body      String?
+  imageUrl  String?
+  ctaLabel  String?
+  ctaView   String?
+  sortOrder Int      @default(0)
+  published Boolean  @default(true)
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model WebsiteSetting {
+  id            String   @id @default("main")
+  siteTitle     String   @default("CF Motor")
+  tagline       String   @default("Garage, Service, Sales & Inventory — Buddha Chowk, Pokhara")
+  phone         String?
+  email         String?
+  address       String?
+  facebook      String?
+  instagram     String?
+  sitePublished Boolean  @default(true) // master toggle for the whole public website
+  updatedBy     String?
+  updatedAt     DateTime @updatedAt
+}
+
+model WebsiteInquiry {
+  id            String      @id @default(cuid())
+  number        String      @unique
+  type          String      // TEST_RIDE, PRICE_QUOTE, GENERAL, SERVICE_BOOKING
+  name          String
+  phone         String
+  email         String?
+  message       String?
+  motorcycleId  String?
+  motorcycle    Motorcycle? @relation(fields: [motorcycleId], references: [id])
+  productId     String?
+  product       Product?    @relation(fields: [productId], references: [id])
+  status        String      @default("NEW") // NEW, CONTACTED, TEST_SCHEDULED, CONVERTED, CLOSED
+  internalNotes String?
+  handledBy     String?
+  source        String      @default("WEBSITE")
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
 }

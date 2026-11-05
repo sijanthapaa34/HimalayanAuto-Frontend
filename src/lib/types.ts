@@ -295,6 +295,104 @@ export interface AppNotification {
   createdAt: string;
 }
 
+// ===== Website Management =====
+
+export interface WebsiteBanner {
+  id: string;
+  title: string;
+  subtitle?: string | null;
+  imageUrl?: string | null;
+  ctaLabel?: string | null;
+  ctaView?: string | null;
+  sortOrder: number;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WebsiteSection {
+  id: string;
+  key: string;
+  page: string; // HOME, ABOUT, CONTACT, SERVICES
+  title: string;
+  body?: string | null;
+  imageUrl?: string | null;
+  ctaLabel?: string | null;
+  ctaView?: string | null;
+  sortOrder: number;
+  published: boolean;
+  updatedBy?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WebsiteSetting {
+  id: string;
+  siteTitle: string;
+  tagline: string;
+  phone?: string | null;
+  email?: string | null;
+  address?: string | null;
+  facebook?: string | null;
+  instagram?: string | null;
+  sitePublished: boolean;
+  updatedBy?: string | null;
+  updatedAt: string;
+}
+
+export interface WebsiteInquiry {
+  id: string;
+  number: string;
+  type: string; // TEST_RIDE, PRICE_QUOTE, GENERAL, SERVICE_BOOKING
+  name: string;
+  phone: string;
+  email?: string | null;
+  message?: string | null;
+  motorcycleId?: string | null;
+  motorcycle?: { id: string; brand: string; model: string; color: string; year: number } | null;
+  productId?: string | null;
+  product?: { id: string; name: string; sku: string } | null;
+  status: string; // NEW, CONTACTED, TEST_SCHEDULED, CONVERTED, CLOSED
+  internalNotes?: string | null;
+  handledBy?: string | null;
+  source: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Motorcycle + website listing fields (same record as inventory — no duplicates) */
+export interface WebsiteMotorcycle extends Motorcycle {
+  websiteStatus: string; // PUBLISHED, UNPUBLISHED
+  websiteFeatured: boolean;
+  websiteDescription?: string | null;
+  websiteImages: string; // JSON array of image URLs
+  websiteHighlights: string; // JSON array of strings
+  websitePrice?: number | null;
+  websitePublishedAt?: string | null;
+}
+
+/** Product + website visibility fields (same record as inventory — no duplicates) */
+export interface WebsiteProduct extends Product {
+  websiteVisible: boolean;
+  websiteFeatured: boolean;
+  websiteDescription?: string | null;
+  websiteImages: string; // JSON array of image URLs
+  websitePrice?: number | null;
+}
+
+export interface WebsiteOverviewStats {
+  publishedMotorcycles: number;
+  featuredMotorcycles: number;
+  visibleProducts: number;
+  featuredProducts: number;
+  activeBanners: number;
+  publishedSections: number;
+  newInquiries: number;
+  openInquiries: number;
+  totalInquiries: number;
+  sitePublished: boolean;
+}
+
 export interface StaffUser {
   id: string;
   username: string;
@@ -332,7 +430,15 @@ export type ViewKey =
   | "reports"
   | "notifications"
   | "users"
-  | "settings";
+  | "settings"
+  // Website Management
+  | "website"
+  | "website-motorcycles"
+  | "website-products"
+  | "website-homepage"
+  | "website-content"
+  | "website-inquiries"
+  | "website-preview";
 
 export interface NavState {
   view: ViewKey;
