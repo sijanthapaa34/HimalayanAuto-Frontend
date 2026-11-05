@@ -11,8 +11,8 @@ import { canManageWebsiteVisibility, canPublishWebsite } from "@/lib/permissions
 import { formatNPR } from "@/lib/format";
 import type { WebsiteMotorcycle } from "@/lib/types";
 import {
+  listingCover,
   parseHighlights,
-  parseImages,
   publicBasePrice,
   publicDiscountPercent,
   publicPrice,
@@ -20,7 +20,8 @@ import {
   useWebsiteMotorcycles,
   type WebsiteMotorcycleFilters,
 } from "./hooks";
-import { StringListEditor, TableSkeleton, Thumb, WebsiteStatusBadge } from "./shared";
+import { MotoListingEditor } from "./moto-listing-editor";
+import { TableSkeleton, Thumb, WebsiteStatusBadge } from "./shared";
 import { ImageManager, WebsitePricePreview } from "@/components/shared/image-manager";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
@@ -31,12 +32,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -188,7 +186,7 @@ export function WebsiteMotorcyclesView() {
                 <TableRow key={m.id} className="hover:bg-slate-50/60">
                   <TableCell className="py-2">
                     <Thumb
-                      src={parseImages(m.websiteImages)[0]}
+                      src={listingCover(m)}
                       kind="motorcycle"
                       alt={`${m.brand} ${m.model}`}
                       className="h-10 w-16"
@@ -319,136 +317,9 @@ export function WebsiteMotorcyclesView() {
         }}
       />
 
-      <MotoEditDialog open={!!editing} motorcycle={editing} onOpenChange={(o) => !o && setEditing(null)} />
+      <MotoListingEditor open={!!editing} motorcycle={editing} onOpenChange={(o) => !o && setEditing(null)} />
       <MotoPreviewDialog open={!!previewing} motorcycle={previewing} onOpenChange={(o) => !o && setPreviewing(null)} />
     </div>
-  );
-}
-
-/** Wrapper that remounts the editor so state resets each time it opens. */
-function MotoEditDialog(props: { open: boolean; motorcycle: WebsiteMotorcycle | null; onOpenChange: (o: boolean) => void }) {
-  const key = props.open ? `moto-edit-${props.motorcycle?.id ?? "none"}` : "closed";
-  return <MotoEditDialogInner key={key} {...props} />;
-}
-
-function MotoEditDialogInner({
-  open,
-  motorcycle,
-  onOpenChange,
-}: {
-  open: boolean;
-  motorcycle: WebsiteMotorcycle | null;
-  onOpenChange: (o: boolean) => void;
-}) {
-  const update = useUpdateWebsiteMotorcycle();
-  const [description, setDescription] = useState(motorcycle?.websiteDescription ?? "");
-  const [price, setPrice] = useState(motorcycle?.websitePrice != null ? String(motorcycle.websitePrice) : "");
-  const [discountPct, setDiscountPct] = useState(String(motorcycle?.websiteDiscountPercent ?? 0));
-  const [highlights, setHighlights] = useState<string[]>(parseHighlights(motorcycle?.websiteHighlights));
-  const [images, setImages] = useState<string[]>(parseImages(motorcycle?.websiteImages));
-
-  if (!motorcycle) return null;
-
-  const basePrice = Number(price) || motorcycle.sellingPrice;
-  const pct = Math.min(100, Math.max(0, Number(discountPct) || 0));
-
-  function save() {
-    if (!motorcycle) return;
-    const p = price.trim();
-    if (p !== "" && (isNaN(Number(p)) || Number(p) < 0)) {
-      toast.error("Enter a valid price override");
-      return;
-    }
-    const d = Number(discountPct) || 0;
-    if (isNaN(d) || d < 0 || d > 100) {
-      toast.error("Discount must be between 0 and 100");
-      return;
-    }
-    update.mutate(
-      {
-        id: motorcycle.id,
-        websiteDescription: description.trim() || null,
-        websitePrice: p === "" ? null : Number(p),
-        websiteDiscountPercent: d,
-        websiteHighlights: highlights.map((h) => h.trim()).filter(Boolean),
-        websiteImages: images.map((i) => i.trim()).filter(Boolean),
-      },
-      {
-        onSuccess: () => {
-          toast.success("Listing content saved");
-          onOpenChange(false);
-        },
-        onError: (e) => toast.error(e.message),
-      }
-    );
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="text-base">
-            Edit Website Listing — {motorcycle.brand} {motorcycle.model}
-          </DialogTitle>
-        </DialogHeader>
-        <div className="space-y-4">
-          <div className="space-y-1">
-            <Label className="text-xs">Public description</Label>
-            <Textarea
-              className="text-sm min-h-20"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Shown on the public listing page"
-            />
-          </div>
-          <div className="space-y-1">
-            <Label className="text-xs">Public price override (Rs.)</Label>
-            <Input
-              type="number"
-              min="0"
-              className="h-8 text-sm"
-              value={price}
-              onChange={(e) => setPrice(e.target.value)}
-              placeholder={String(motorcycle.sellingPrice)}
-            />
-            <p className="text-[11px] text-muted-foreground">
-              Leave empty to show the selling price ({formatNPR(motorcycle.sellingPrice)}).
-            </p>
-          </div>
-          <StringListEditor
-            label="Highlights"
-            values={highlights}
-            onChange={setHighlights}
-            placeholder="e.g. 450cc liquid-cooled engine"
-            max={10}
-          />
-          <ImageManager images={images} onChange={setImages} max={8} kind="motorcycle" />
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <Label className="text-xs">Website discount (%)</Label>
-              <Input
-                type="number"
-                min="0"
-                max="100"
-                className="h-8 text-sm"
-                value={discountPct}
-                onChange={(e) => setDiscountPct(e.target.value)}
-              />
-              <p className="text-[11px] text-muted-foreground">Shown as a % off badge on the listing.</p>
-            </div>
-          </div>
-          <WebsitePricePreview sellingPrice={motorcycle.sellingPrice} override={basePrice} discountPercent={pct} />
-        </div>
-        <DialogFooter className="gap-2">
-          <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => onOpenChange(false)} disabled={update.isPending}>
-            Cancel
-          </Button>
-          <Button size="sm" className="h-8 text-xs" onClick={save} disabled={update.isPending}>
-            {update.isPending ? "Saving..." : "Save listing"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }
 
@@ -463,7 +334,7 @@ function MotoPreviewDialog({
   onOpenChange: (o: boolean) => void;
 }) {
   const m = motorcycle;
-  const imgs = m ? parseImages(m.websiteImages) : [];
+  const cover = m ? listingCover(m) : undefined;
   const highlights = m ? parseHighlights(m.websiteHighlights) : [];
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -474,7 +345,7 @@ function MotoPreviewDialog({
         {m && (
           <div className="overflow-hidden rounded-lg border">
             <Thumb
-              src={imgs[0]}
+              src={cover}
               kind="motorcycle"
               alt={`${m.brand} ${m.model}`}
               className="h-44 w-full rounded-none border-0 border-b"
@@ -489,6 +360,7 @@ function MotoPreviewDialog({
                   <p className="text-[11px] text-muted-foreground">
                     {m.year} · {m.color}
                   </p>
+                  {m.websiteTagline && <p className="mt-0.5 text-xs italic text-slate-500">“{m.websiteTagline}”</p>}
                 </div>
                 <div className="text-right whitespace-nowrap">
                   {publicDiscountPercent(m) > 0 && (

@@ -27,6 +27,15 @@ const MOTORCYCLE_SELECT = {
   websitePrice: true,
   websiteDiscountPercent: true,
   websitePublishedAt: true,
+  websiteHeroImage: true,
+  websiteTagline: true,
+  websiteOverview: true,
+  websiteDesignGallery: true,
+  websiteEngineSpecs: true,
+  websiteFeatures: true,
+  websiteLifestyleImages: true,
+  websiteColors: true,
+  websiteTechSpecs: true,
 };
 
 /** Validate an array of image URLs. Returns the cleaned array or an error message. */
@@ -59,6 +68,110 @@ function parseHighlights(value: unknown): { highlights: string[]; error: null } 
     highlights.push(trimmed);
   }
   return { highlights, error: null };
+}
+
+/** Clean a single text field. Returns the trimmed string or null. */
+function parseText(value: unknown, maxLen: number, label: string): { text: string | null; error: string | null } {
+  if (value === null) return { text: null, error: null };
+  if (typeof value !== "string") return { text: null, error: `${label} must be text` };
+  const trimmed = value.trim();
+  if (trimmed.length > maxLen) return { text: null, error: `${label} must be at most ${maxLen} characters` };
+  return { text: trimmed || null, error: null };
+}
+
+interface EngineSpecRow { label: string; value: string }
+interface FeatureRow { title: string; description: string }
+interface ColorRow { name: string; hex: string; image?: string }
+interface TechSpecRow { group: string; label: string; value: string }
+
+function isRecord(x: unknown): x is Record<string, unknown> {
+  return !!x && typeof x === "object" && !Array.isArray(x);
+}
+
+/** Validate {label, value} rows (engine & performance specs). */
+function parseSpecRows(value: unknown, max: number, label: string): { rows: EngineSpecRow[]; error: string | null } {
+  if (!Array.isArray(value)) return { rows: [], error: `${label} must be an array` };
+  if (value.length > max) return { rows: [], error: `A maximum of ${max} ${label} rows is allowed` };
+  const rows: EngineSpecRow[] = [];
+  for (const item of value) {
+    if (!isRecord(item) || typeof item.label !== "string" || typeof item.value !== "string") {
+      return { rows: [], error: `Each ${label} row needs a label and a value` };
+    }
+    const l = item.label.trim();
+    const v = item.value.trim();
+    if (!l || !v) return { rows: [], error: `${label} rows cannot be empty` };
+    if (l.length > 60 || v.length > 120) return { rows: [], error: `${label} rows are too long` };
+    rows.push({ label: l, value: v });
+  }
+  return { rows, error: null };
+}
+
+/** Validate {title, description} feature cards. */
+function parseFeatureRows(value: unknown): { rows: FeatureRow[]; error: string | null } {
+  if (!Array.isArray(value)) return { rows: [], error: "websiteFeatures must be an array" };
+  if (value.length > 12) return { rows: [], error: "A maximum of 12 features is allowed" };
+  const rows: FeatureRow[] = [];
+  for (const item of value) {
+    if (!isRecord(item) || typeof item.title !== "string" || typeof item.description !== "string") {
+      return { rows: [], error: "Each feature needs a title and a description" };
+    }
+    const t = item.title.trim();
+    const d = item.description.trim();
+    if (!t || !d) return { rows: [], error: "Feature titles and descriptions cannot be empty" };
+    if (t.length > 80 || d.length > 300) return { rows: [], error: "Feature text is too long (title ≤ 80, description ≤ 300)" };
+    rows.push({ title: t, description: d });
+  }
+  return { rows, error: null };
+}
+
+/** Validate {name, hex, image?} color options. */
+function parseColorRows(value: unknown): { rows: ColorRow[]; error: string | null } {
+  if (!Array.isArray(value)) return { rows: [], error: "websiteColors must be an array" };
+  if (value.length > 10) return { rows: [], error: "A maximum of 10 colors is allowed" };
+  const rows: ColorRow[] = [];
+  for (const item of value) {
+    if (!isRecord(item) || typeof item.name !== "string" || typeof item.hex !== "string") {
+      return { rows: [], error: "Each color needs a name and a hex value" };
+    }
+    const name = item.name.trim();
+    const hex = item.hex.trim();
+    if (!name || !hex) return { rows: [], error: "Color names and hex values cannot be empty" };
+    if (name.length > 40) return { rows: [], error: "Color names must be at most 40 characters" };
+    if (!/^#[0-9a-fA-F]{3,8}$/.test(hex)) return { rows: [], error: `"${hex}" is not a valid hex color (use #RRGGBB)` };
+    let image: string | undefined;
+    if (item.image != null) {
+      if (typeof item.image !== "string" || !item.image.trim()) return { rows: [], error: "Color image must be a URL" };
+      const trimmed = item.image.trim();
+      if (trimmed.length > 500) return { rows: [], error: "Color image URL must be at most 500 characters" };
+      image = trimmed;
+    }
+    rows.push(image ? { name, hex, image } : { name, hex });
+  }
+  return { rows, error: null };
+}
+
+/** Validate {group, label, value} technical spec rows. */
+function parseTechSpecRows(value: unknown): { rows: TechSpecRow[]; error: string | null } {
+  if (!Array.isArray(value)) return { rows: [], error: "websiteTechSpecs must be an array" };
+  if (value.length > 40) return { rows: [], error: "A maximum of 40 technical spec rows is allowed" };
+  const rows: TechSpecRow[] = [];
+  for (const item of value) {
+    if (
+      !isRecord(item) ||
+      typeof item.group !== "string" ||
+      typeof item.label !== "string" ||
+      typeof item.value !== "string"
+    ) {
+      return { rows: [], error: "Each technical spec row needs a group, label and value" };
+    }
+    const g = item.group.trim();
+    const l = item.label.trim();
+    const v = item.value.trim();
+    if (!g || !l || !v) return { rows: [], error: "Technical spec rows cannot be empty" };
+    if (g.length > 40 || l.length > 60 || v.length > 120) return { rows: [], error: "Technical spec rows are too long" };
+    rows.push({ group: g, label: l, value: v });
+  }
+  return { rows, error: null };
 }
 
 // GET /api/website/motorcycles — website listings with filters (ADMIN, SERVICE)
@@ -178,6 +291,53 @@ export async function PATCH(req: NextRequest) {
         return badRequest("websiteDiscountPercent must be between 0 and 100");
       }
       data.websiteDiscountPercent = n;
+    }
+
+    // ----- Website detail page sections -----
+    if (body.websiteHeroImage !== undefined) {
+      const parsed = parseText(body.websiteHeroImage, 500, "websiteHeroImage");
+      if (parsed.error) return badRequest(parsed.error);
+      data.websiteHeroImage = parsed.text;
+    }
+    if (body.websiteTagline !== undefined) {
+      const parsed = parseText(body.websiteTagline, 200, "websiteTagline");
+      if (parsed.error) return badRequest(parsed.error);
+      data.websiteTagline = parsed.text;
+    }
+    if (body.websiteOverview !== undefined) {
+      const parsed = parseText(body.websiteOverview, 4000, "websiteOverview");
+      if (parsed.error) return badRequest(parsed.error);
+      data.websiteOverview = parsed.text;
+    }
+    if (body.websiteDesignGallery !== undefined) {
+      const parsed = parseImages(body.websiteDesignGallery);
+      if (parsed.images === null) return badRequest(parsed.error.replace("websiteImages", "websiteDesignGallery"));
+      data.websiteDesignGallery = JSON.stringify(parsed.images);
+    }
+    if (body.websiteEngineSpecs !== undefined) {
+      const parsed = parseSpecRows(body.websiteEngineSpecs, 16, "engine spec");
+      if (parsed.error) return badRequest(parsed.error);
+      data.websiteEngineSpecs = JSON.stringify(parsed.rows);
+    }
+    if (body.websiteFeatures !== undefined) {
+      const parsed = parseFeatureRows(body.websiteFeatures);
+      if (parsed.error) return badRequest(parsed.error);
+      data.websiteFeatures = JSON.stringify(parsed.rows);
+    }
+    if (body.websiteLifestyleImages !== undefined) {
+      const parsed = parseImages(body.websiteLifestyleImages);
+      if (parsed.images === null) return badRequest(parsed.error.replace("websiteImages", "websiteLifestyleImages"));
+      data.websiteLifestyleImages = JSON.stringify(parsed.images);
+    }
+    if (body.websiteColors !== undefined) {
+      const parsed = parseColorRows(body.websiteColors);
+      if (parsed.error) return badRequest(parsed.error);
+      data.websiteColors = JSON.stringify(parsed.rows);
+    }
+    if (body.websiteTechSpecs !== undefined) {
+      const parsed = parseTechSpecRows(body.websiteTechSpecs);
+      if (parsed.error) return badRequest(parsed.error);
+      data.websiteTechSpecs = JSON.stringify(parsed.rows);
     }
 
     // Publish / unpublish bookkeeping: unpublishing also unfeatures the bike.

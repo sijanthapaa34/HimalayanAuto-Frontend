@@ -8,6 +8,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, qs } from "@/lib/api";
 import type {
+  ColorOption,
+  FeatureItem,
+  GroupedSpecRow,
+  SpecRow,
   WebsiteBanner,
   WebsiteInquiry,
   WebsiteMotorcycle,
@@ -43,6 +47,75 @@ export function parseHighlights(json: string | null | undefined): string[] {
   } catch {
     return [];
   }
+}
+
+/** Parse a JSON string column into a typed array; invalid JSON or shapes yield []. */
+export function parseJsonArray<T>(json: string | null | undefined, isItem: (x: unknown) => x is T): T[] {
+  if (!json) return [];
+  try {
+    const arr = JSON.parse(json);
+    return Array.isArray(arr) ? arr.filter(isItem) : [];
+  } catch {
+    return [];
+  }
+}
+
+const isStr = (x: unknown): x is string => typeof x === "string";
+
+/** Engine & performance rows ({label, value}). */
+export function parseEngineSpecs(json: string | null | undefined): SpecRow[] {
+  return parseJsonArray<SpecRow>(
+    json,
+    (x): x is SpecRow =>
+      !!x && typeof x === "object" && isStr((x as SpecRow).label) && isStr((x as SpecRow).value)
+  );
+}
+
+/** Feature & technology cards ({title, description}). */
+export function parseFeatures(json: string | null | undefined): FeatureItem[] {
+  return parseJsonArray<FeatureItem>(
+    json,
+    (x): x is FeatureItem =>
+      !!x && typeof x === "object" && isStr((x as FeatureItem).title) && isStr((x as FeatureItem).description)
+  );
+}
+
+/** Available colors ({name, hex, image?}). */
+export function parseColors(json: string | null | undefined): ColorOption[] {
+  return parseJsonArray<ColorOption>(
+    json,
+    (x): x is ColorOption =>
+      !!x && typeof x === "object" && isStr((x as ColorOption).name) && isStr((x as ColorOption).hex)
+  );
+}
+
+/** Technical specification rows ({group, label, value}). */
+export function parseTechSpecs(json: string | null | undefined): GroupedSpecRow[] {
+  return parseJsonArray<GroupedSpecRow>(
+    json,
+    (x): x is GroupedSpecRow =>
+      !!x &&
+      typeof x === "object" &&
+      isStr((x as GroupedSpecRow).group) &&
+      isStr((x as GroupedSpecRow).label) &&
+      isStr((x as GroupedSpecRow).value)
+  );
+}
+
+/** Best cover image for listing cards: listing photos first, then hero/gallery/lifestyle. */
+export function listingCover(m: {
+  websiteImages?: string | null;
+  websiteHeroImage?: string | null;
+  websiteDesignGallery?: string | null;
+  websiteLifestyleImages?: string | null;
+}): string | undefined {
+  return (
+    parseImages(m.websiteImages)[0] ??
+    m.websiteHeroImage ??
+    parseImages(m.websiteDesignGallery)[0] ??
+    parseImages(m.websiteLifestyleImages)[0] ??
+    undefined
+  );
 }
 
 /** Base public price: override when set, otherwise the selling price. */
@@ -208,6 +281,16 @@ export interface WebsiteMotorcyclePatch {
   websiteHighlights?: string[];
   websitePrice?: number | null;
   websiteDiscountPercent?: number;
+  // Detail page sections
+  websiteHeroImage?: string | null;
+  websiteTagline?: string | null;
+  websiteOverview?: string | null;
+  websiteDesignGallery?: string[];
+  websiteEngineSpecs?: SpecRow[];
+  websiteFeatures?: FeatureItem[];
+  websiteLifestyleImages?: string[];
+  websiteColors?: ColorOption[];
+  websiteTechSpecs?: GroupedSpecRow[];
 }
 
 export function useUpdateWebsiteMotorcycle() {

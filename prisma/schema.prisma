@@ -103,6 +103,16 @@ model Motorcycle {
   websitePrice       Float?    // optional public price override (defaults to sellingPrice)
   websiteDiscountPercent Float @default(0) // % off shown on the website (display only)
   websitePublishedAt DateTime?
+  // ----- Website detail page sections (managed under Website Management) -----
+  websiteHeroImage       String? // 1. cinematic hero — transparent-style motorcycle shot on dark bg
+  websiteTagline         String? // 2. short tagline under the hero
+  websiteOverview        String? // 2. long overview text
+  websiteDesignGallery   String  @default("[]") // 3. JSON array of design/styling image URLs
+  websiteEngineSpecs     String  @default("[]") // 4. JSON array of {label, value} engine & performance rows
+  websiteFeatures        String  @default("[]") // 5. JSON array of {title, description} feature cards
+  websiteLifestyleImages String  @default("[]") // 6. JSON array of lifestyle photo URLs
+  websiteColors          String  @default("[]") // 7. JSON array of {name, hex, image?} color options
+  websiteTechSpecs       String  @default("[]") // 8. JSON array of {group, label, value} technical spec rows
   websiteInquiries   WebsiteInquiry[]
 }
 

@@ -84,6 +84,44 @@ export interface Motorcycle {
   websitePrice?: number | null;
   websiteDiscountPercent?: number;
   websitePublishedAt?: string | null;
+  // Website detail page sections (JSON string columns unless noted)
+  websiteHeroImage?: string | null;
+  websiteTagline?: string | null;
+  websiteOverview?: string | null;
+  websiteDesignGallery?: string;
+  websiteEngineSpecs?: string;
+  websiteFeatures?: string;
+  websiteLifestyleImages?: string;
+  websiteColors?: string;
+  websiteTechSpecs?: string;
+}
+
+// ===== Website detail page content shapes (stored as JSON string columns) =====
+
+/** Engine & performance row: {label, value} */
+export interface SpecRow {
+  label: string;
+  value: string;
+}
+
+/** Feature & technology card: {title, description} */
+export interface FeatureItem {
+  title: string;
+  description: string;
+}
+
+/** Available color option: {name, hex, image?} */
+export interface ColorOption {
+  name: string;
+  hex: string;
+  image?: string;
+}
+
+/** Technical specification row: {group, label, value} */
+export interface GroupedSpecRow {
+  group: string;
+  label: string;
+  value: string;
 }
 
 export interface Product {
@@ -384,6 +422,16 @@ export interface WebsiteMotorcycle extends Motorcycle {
   websitePrice?: number | null;
   websiteDiscountPercent?: number;
   websitePublishedAt?: string | null;
+  // Detail page sections (JSON string columns)
+  websiteHeroImage?: string | null;
+  websiteTagline?: string | null;
+  websiteOverview?: string | null;
+  websiteDesignGallery: string; // JSON array of image URLs
+  websiteEngineSpecs: string; // JSON SpecRow[]
+  websiteFeatures: string; // JSON FeatureItem[]
+  websiteLifestyleImages: string; // JSON array of image URLs
+  websiteColors: string; // JSON ColorOption[]
+  websiteTechSpecs: string; // JSON GroupedSpecRow[]
 }
 
 /** Product + website visibility fields (same record as inventory — no duplicates) */

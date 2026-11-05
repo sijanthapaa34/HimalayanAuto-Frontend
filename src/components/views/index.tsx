@@ -93,7 +93,7 @@ export function ViewRenderer() {
     case "website-inquiries":
       return <WebsiteInquiriesView />;
     case "website-preview":
-      return <WebsitePreviewView />;
+      return <WebsitePreviewView params={params} />;
     default:
       return <DashboardView />;
   }

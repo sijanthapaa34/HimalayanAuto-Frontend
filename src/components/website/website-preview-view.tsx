@@ -18,7 +18,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import { formatNPR, productFinalPrice } from "@/lib/format";
-import { parseHighlights, parseImages, publicBasePrice, publicDiscountPercent, publicPrice, useRefreshWebsite, useSections, useWebsiteMotorcycles, useWebsiteProducts, useWebsiteSettings, useBanners } from "./hooks";
+import { listingCover, parseHighlights, parseImages, publicBasePrice, publicDiscountPercent, publicPrice, useRefreshWebsite, useSections, useWebsiteMotorcycles, useWebsiteProducts, useWebsiteSettings, useBanners } from "./hooks";
 import { CenterSpinner, Thumb } from "./shared";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
@@ -278,12 +278,11 @@ export function WebsitePreviewView() {
                     ) : (
                       <div className={cn("grid gap-3", device === "mobile" ? "grid-cols-1" : "sm:grid-cols-2 lg:grid-cols-3")}>
                         {featuredBikes.map((m) => {
-                          const imgs = parseImages(m.websiteImages);
                           const highlights = parseHighlights(m.websiteHighlights);
                           return (
                             <div key={m.id} className="overflow-hidden rounded-lg border bg-white">
                               <Thumb
-                                src={imgs[0]}
+                                src={listingCover(m)}
                                 kind="motorcycle"
                                 alt={`${m.brand} ${m.model}`}
                                 className="h-36 w-full rounded-none border-0 border-b"
