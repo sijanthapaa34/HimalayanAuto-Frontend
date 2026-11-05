@@ -92,7 +92,27 @@ export async function PATCH(req: NextRequest) {
     }
     if (body.supplierId !== undefined) data.supplierId = body.supplierId || null;
 
-    // Stock edits are routed through the movement ledger, never written directly.
+    // ----- Website visibility fields (managed from inventory & website views) -----
+    if (body.websiteVisible !== undefined) {
+      if (typeof body.websiteVisible !== "boolean") return badRequest("websiteVisible must be true or false");
+      data.websiteVisible = body.websiteVisible;
+    }
+    if (body.websiteDescription !== undefined) {
+      data.websiteDescription = body.websiteDescription?.trim() || null;
+    }
+    if (body.websiteImages !== undefined) {
+      const imgs = Array.isArray(body.websiteImages)
+        ? body.websiteImages.filter((x: unknown) => typeof x === "string" && x.trim()).slice(0, 8)
+        : [];
+      data.websiteImages = JSON.stringify(imgs);
+    }
+    if (body.websitePrice !== undefined) {
+      data.websitePrice =
+        body.websitePrice === null || body.websitePrice === ""
+          ? null
+          : Math.max(0, Number(body.websitePrice) || 0);
+    }
+
     let stockDelta = 0;
     if (body.stock !== undefined) {
       const target = Math.trunc(Number(body.stock));
@@ -102,6 +122,10 @@ export async function PATCH(req: NextRequest) {
 
     let product;
     try {
+      // Auto-rule: discontinued/archived products are hidden from the website.
+      if (data.status === "DISCONTINUED" || data.status === "ARCHIVED") {
+        data.websiteVisible = false;
+      }
       product = await db.product.update({ where: { id }, data });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "";

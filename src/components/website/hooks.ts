@@ -45,9 +45,25 @@ export function parseHighlights(json: string | null | undefined): string[] {
   }
 }
 
-/** Public price shown on the website: override when set, otherwise the selling price. */
-export function publicPrice(m: { sellingPrice: number; websitePrice?: number | null }): number {
+/** Base public price: override when set, otherwise the selling price. */
+export function publicBasePrice(m: { sellingPrice: number; websitePrice?: number | null }): number {
   return m.websitePrice ?? m.sellingPrice;
+}
+
+/** Discount percent shown on the website listing (0-100). */
+export function publicDiscountPercent(m: { websiteDiscountPercent?: number | null }): number {
+  return Math.min(100, Math.max(0, m.websiteDiscountPercent ?? 0));
+}
+
+/** Final public price after the website discount percent is applied. */
+export function publicPrice(m: {
+  sellingPrice: number;
+  websitePrice?: number | null;
+  websiteDiscountPercent?: number | null;
+}): number {
+  const base = publicBasePrice(m);
+  const pct = publicDiscountPercent(m);
+  return Math.round(base * (1 - pct / 100));
 }
 
 // ---------- shared types ----------
@@ -63,6 +79,7 @@ export interface WebsiteTopMotorcycle {
   variant?: string | null;
   sellingPrice: number;
   websitePrice?: number | null;
+  websiteDiscountPercent?: number;
   websiteStatus: string;
   websiteFeatured: boolean;
 }
@@ -190,6 +207,7 @@ export interface WebsiteMotorcyclePatch {
   websiteImages?: string[];
   websiteHighlights?: string[];
   websitePrice?: number | null;
+  websiteDiscountPercent?: number;
 }
 
 export function useUpdateWebsiteMotorcycle() {

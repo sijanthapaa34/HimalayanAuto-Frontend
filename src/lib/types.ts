@@ -75,6 +75,15 @@ export interface Motorcycle {
   soldDate?: string | null;
   notes?: string | null;
   createdAt: string;
+  // Website listing (present when created/edited via the website-aware endpoints)
+  websiteStatus?: string;
+  websiteFeatured?: boolean;
+  websiteDescription?: string | null;
+  websiteImages?: string;
+  websiteHighlights?: string;
+  websitePrice?: number | null;
+  websiteDiscountPercent?: number;
+  websitePublishedAt?: string | null;
 }
 
 export interface Product {
@@ -101,6 +110,11 @@ export interface Product {
   supplierId?: string | null;
   supplier?: Supplier | null;
   createdAt: string;
+  // Website visibility (present via the product-details endpoint)
+  websiteVisible?: boolean;
+  websiteDescription?: string | null;
+  websiteImages?: string;
+  websitePrice?: number | null;
 }
 
 export interface InventoryMovement {
@@ -368,6 +382,7 @@ export interface WebsiteMotorcycle extends Motorcycle {
   websiteImages: string; // JSON array of image URLs
   websiteHighlights: string; // JSON array of strings
   websitePrice?: number | null;
+  websiteDiscountPercent?: number;
   websitePublishedAt?: string | null;
 }
 

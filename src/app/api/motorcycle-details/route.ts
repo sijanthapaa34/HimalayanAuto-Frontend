@@ -128,6 +128,49 @@ export async function PATCH(req: NextRequest) {
         data.purchaseDate = body.purchaseDate ? new Date(body.purchaseDate) : null;
       }
       if (body.notes !== undefined) data.notes = body.notes?.trim() || null;
+      // ----- Website listing fields (managed from inventory & website views) -----
+      if (body.websiteStatus !== undefined) {
+        if (body.websiteStatus !== "PUBLISHED" && body.websiteStatus !== "UNPUBLISHED") {
+          return badRequest("websiteStatus must be PUBLISHED or UNPUBLISHED");
+        }
+        data.websiteStatus = body.websiteStatus;
+        data.websitePublishedAt = body.websiteStatus === "PUBLISHED" ? new Date() : null;
+        if (body.websiteStatus === "UNPUBLISHED") data.websiteFeatured = false;
+      }
+      if (body.websiteDescription !== undefined) {
+        data.websiteDescription = body.websiteDescription?.trim() || null;
+      }
+      if (body.websiteImages !== undefined) {
+        const imgs = Array.isArray(body.websiteImages)
+          ? body.websiteImages.filter((x: unknown) => typeof x === "string" && x.trim()).slice(0, 8)
+          : [];
+        data.websiteImages = JSON.stringify(imgs);
+      }
+      if (body.websiteHighlights !== undefined) {
+        const hs = Array.isArray(body.websiteHighlights)
+          ? body.websiteHighlights.filter((x: unknown) => typeof x === "string" && x.trim()).slice(0, 10)
+          : [];
+        data.websiteHighlights = JSON.stringify(hs);
+      }
+      if (body.websitePrice !== undefined) {
+        data.websitePrice =
+          body.websitePrice === null || body.websitePrice === ""
+            ? null
+            : Math.max(0, Number(body.websitePrice) || 0);
+      }
+      if (body.websiteDiscountPercent !== undefined) {
+        data.websiteDiscountPercent = Math.min(100, Math.max(0, Number(body.websiteDiscountPercent) || 0));
+      }
+    }
+
+    // Auto-sync: a sold/delivered unit is never shown as available on the website.
+    // Applies to any role that can change status (incl. SALES status-only updates).
+    if (data.status === "SOLD" || data.status === "DELIVERED") {
+      if (existing.websiteStatus === "PUBLISHED") {
+        data.websiteStatus = "UNPUBLISHED";
+        data.websitePublishedAt = null;
+        data.websiteFeatured = false;
+      }
     }
 
     try {

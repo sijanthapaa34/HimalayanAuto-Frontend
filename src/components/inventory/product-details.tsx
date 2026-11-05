@@ -13,6 +13,8 @@ import { PageHeader } from "@/components/shared/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { parseImages } from "@/components/website/hooks";
+import { Globe2, ImagePlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -63,6 +65,7 @@ export function ProductDetailsView({ params }: { params: Record<string, string> 
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [archiving, setArchiving] = useState(false);
+  const [togglingWebsite, setTogglingWebsite] = useState(false);
 
   const { data, isLoading } = useQuery({
     queryKey: ["product", params.id],
@@ -110,6 +113,24 @@ export function ProductDetailsView({ params }: { params: Record<string, string> 
       toast.error(e instanceof Error ? e.message : "Failed to archive");
     } finally {
       setArchiving(false);
+    }
+  }
+
+  async function toggleWebsiteVisible() {
+    if (!p) return;
+    const next = !p.websiteVisible;
+    setTogglingWebsite(true);
+    try {
+      await api.patch(`/api/product-details?id=${p.id}`, { websiteVisible: next });
+      toast.success(next ? "Now visible on the website" : "Hidden from the website");
+      qc.invalidateQueries({ queryKey: ["product", p.id] });
+      qc.invalidateQueries({ queryKey: ["products"] });
+      qc.invalidateQueries({ queryKey: ["website-products"] });
+      qc.invalidateQueries({ queryKey: ["website-overview"] });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to update website visibility");
+    } finally {
+      setTogglingWebsite(false);
     }
   }
 
@@ -245,6 +266,61 @@ export function ProductDetailsView({ params }: { params: Record<string, string> 
           </CardContent>
         </Card>
       </div>
+
+      {/* Website visibility */}
+      <Card className="border shadow-none mb-4">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm flex items-center gap-1.5">
+            <Globe2 className="h-3.5 w-3.5 text-orange-600" /> Website Listing
+            {p.websiteVisible ? (
+              <Badge variant="outline" className="ml-1 text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200">Visible</Badge>
+            ) : (
+              <Badge variant="outline" className="ml-1 text-[10px] bg-slate-100 text-slate-500 border-slate-200">Hidden</Badge>
+            )}
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="text-xs space-y-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <Field label="Public price">
+              <span className="font-semibold">{formatNPR(p.websitePrice ?? finalPrice)}</span>
+              {p.websitePrice != null && <span className="ml-1 text-[10px] text-muted-foreground">override</span>}
+            </Field>
+            <Field label="Photos">
+              <span className="inline-flex items-center gap-1">
+                <ImagePlus className="h-3 w-3 text-muted-foreground" /> {parseImages(p.websiteImages).length} added
+              </span>
+            </Field>
+            <Field label="Discount shown">
+              {p.discountType === "PERCENT" && p.discountValue > 0
+                ? `${p.discountValue}% off`
+                : p.discountType === "FIXED" && p.discountValue > 0
+                  ? `${formatNPR(p.discountValue)} off`
+                  : "—"}
+            </Field>
+            <Field label="Stock shown">{p.stock > 0 ? "In stock" : "Out of stock badge"}</Field>
+          </div>
+          {p.websiteDescription && (
+            <p className="rounded bg-slate-50 border p-2 text-slate-700 whitespace-pre-line">{p.websiteDescription}</p>
+          )}
+          {(user?.role === "ADMIN" || user?.role === "SERVICE") && (
+            <div className="flex flex-wrap gap-2 pt-0.5">
+              <Button
+                size="sm"
+                variant={p.websiteVisible ? "outline" : "default"}
+                className="h-7 text-xs"
+                disabled={togglingWebsite || (!p.websiteVisible && p.status !== "ACTIVE")}
+                title={!p.websiteVisible && p.status !== "ACTIVE" ? "Only active products can appear on the website" : undefined}
+                onClick={toggleWebsiteVisible}
+              >
+                {p.websiteVisible ? "Hide from website" : "Show on website"}
+              </Button>
+              <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => navigate("website-products")}>
+                Manage all website products
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Stock history */}
       <Card className="border shadow-none">

@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useNav, useAuth } from "@/lib/store";
-import { canViewCost } from "@/lib/permissions";
+import { canManageWebsiteVisibility, canViewCost } from "@/lib/permissions";
 import { formatNPR, formatDate, formatDateTime, humanize } from "@/lib/format";
 import type { Motorcycle, VehicleOwnership, JobCard, SaleItem } from "@/lib/types";
 import { MOTORCYCLE_STATUSES } from "@/lib/types";
@@ -14,6 +14,8 @@ import { PageHeader } from "@/components/shared/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ImagePlaceholder } from "@/components/shared/image-placeholder";
+import { parseImages, publicDiscountPercent, publicPrice } from "@/components/website/hooks";
+import { WebsiteStatusBadge } from "@/components/website/shared";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -33,7 +35,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Pencil, Wrench } from "lucide-react";
+import { Pencil, Star, Wrench, Globe2 } from "lucide-react";
 import { toast } from "sonner";
 import { MotorcycleFormDialog } from "./motorcycle-form";
 
@@ -72,8 +74,10 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
   const navigate = useNav((s) => s.navigate);
   const user = useAuth((s) => s.user);
   const seeCost = canViewCost(user);
+  const canWebsite = canManageWebsiteVisibility(user);
   const qc = useQueryClient();
   const [editOpen, setEditOpen] = useState(false);
+  const [publishing, setPublishing] = useState(false);
 
   const { data, isLoading } = useQuery({
     queryKey: ["motorcycle", params.id],
@@ -139,11 +143,34 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
     if (!m || status === m.status) return;
     try {
       await api.patch(`/api/motorcycle-details?id=${m.id}`, { status });
-      toast.success(`Status updated to ${humanize(status)}`);
+      toast.success(
+        status === "SOLD" || status === "DELIVERED"
+          ? `Status updated to ${humanize(status)} — removed from website`
+          : `Status updated to ${humanize(status)}`
+      );
       qc.invalidateQueries({ queryKey: ["motorcycle", params.id] });
       qc.invalidateQueries({ queryKey: ["motorcycles"] });
+      qc.invalidateQueries({ queryKey: ["website-motorcycles"] });
+      qc.invalidateQueries({ queryKey: ["website-overview"] });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to update status");
+    }
+  }
+
+  async function toggleWebsitePublish() {
+    if (!m) return;
+    const next = m.websiteStatus === "PUBLISHED" ? "UNPUBLISHED" : "PUBLISHED";
+    setPublishing(true);
+    try {
+      await api.patch(`/api/motorcycle-details?id=${m.id}`, { websiteStatus: next });
+      toast.success(next === "PUBLISHED" ? "Published to the website" : "Unpublished from the website");
+      qc.invalidateQueries({ queryKey: ["motorcycle", params.id] });
+      qc.invalidateQueries({ queryKey: ["website-motorcycles"] });
+      qc.invalidateQueries({ queryKey: ["website-overview"] });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to update website status");
+    } finally {
+      setPublishing(false);
     }
   }
 
@@ -167,6 +194,9 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
   const finalPrice = m.sellingPrice - (m.discount || 0);
   const expectedProfit = finalPrice - m.costPrice;
   const currentOwner = data?.ownerships.find((o) => !o.endDate);
+  const cover = parseImages(m.websiteImages)[0];
+  const websitePublished = m.websiteStatus === "PUBLISHED";
+  const websitePct = publicDiscountPercent(m);
 
   return (
     <div>
@@ -198,7 +228,16 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
       {/* Identity strip */}
       <Card className="border shadow-none mb-4">
         <CardContent className="p-4 flex flex-col sm:flex-row gap-4">
-          <ImagePlaceholder kind="motorcycle" className="h-24 w-36 shrink-0" label="No photo yet" />
+          {cover ? (
+             
+            <img
+              src={cover}
+              alt={`${m.brand} ${m.model} cover photo`}
+              className="h-24 w-36 shrink-0 rounded object-cover border border-slate-200 bg-slate-50"
+            />
+          ) : (
+            <ImagePlaceholder kind="motorcycle" className="h-24 w-36 shrink-0" label="No photo yet" />
+          )}
           <div className="flex-1 grid grid-cols-2 sm:grid-cols-4 gap-3 content-start text-xs">
             <Field label="Status"><StatusBadge value={m.status} /></Field>
             <Field label="Engine No."><span className="font-mono">{m.engineNumber}</span></Field>
@@ -273,6 +312,61 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
           </CardContent>
         </Card>
       </div>
+
+      {/* Website listing */}
+      <Card className="border shadow-none mb-4">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm flex items-center gap-1.5">
+            <Globe2 className="h-3.5 w-3.5 text-orange-600" /> Website Listing
+            <WebsiteStatusBadge value={m.websiteStatus} className="ml-1" />
+            {(m.websiteFeatured) && (
+              <Badge variant="outline" className="text-[10px] bg-amber-50 text-amber-700 border-amber-200">
+                <Star className="h-2.5 w-2.5 mr-0.5 fill-amber-400 text-amber-400" /> Featured
+              </Badge>
+            )}
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="text-xs space-y-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <Field label="Public price">
+              {websitePublished ? (
+                <span className="flex items-center gap-1.5">
+                  {websitePct > 0 && <span className="line-through text-muted-foreground">{formatNPR(m.websitePrice ?? m.sellingPrice)}</span>}
+                  <span className="font-semibold text-orange-600">{formatNPR(publicPrice(m))}</span>
+                  {websitePct > 0 && (
+                    <span className="rounded bg-orange-100 px-1 py-0.5 text-[10px] font-semibold text-orange-700">{websitePct}% OFF</span>
+                  )}
+                </span>
+              ) : (
+                <span className="text-muted-foreground">Not shown (unpublished)</span>
+              )}
+            </Field>
+            <Field label="Photos">{parseImages(m.websiteImages).length} added</Field>
+            <Field label="Website discount">{websitePct > 0 ? `${websitePct}%` : "—"}</Field>
+            <Field label="Published on">{m.websitePublishedAt ? formatDate(m.websitePublishedAt) : "—"}</Field>
+          </div>
+          {m.websiteDescription && (
+            <p className="rounded bg-slate-50 border p-2 text-slate-700 whitespace-pre-line">{m.websiteDescription}</p>
+          )}
+          {canWebsite && (
+            <div className="flex flex-wrap gap-2 pt-0.5">
+              <Button
+                size="sm"
+                variant={websitePublished ? "outline" : "default"}
+                className="h-7 text-xs"
+                disabled={publishing || (!websitePublished && (m.status === "SOLD" || m.status === "DELIVERED"))}
+                title={!websitePublished && (m.status === "SOLD" || m.status === "DELIVERED") ? "Sold or delivered units cannot be published" : undefined}
+                onClick={toggleWebsitePublish}
+              >
+                {websitePublished ? "Unpublish from website" : "Publish to website"}
+              </Button>
+              <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => navigate("website-motorcycles")}>
+                Manage all listings
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-4">
         {/* Ownership history */}

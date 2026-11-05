@@ -101,6 +101,7 @@ model Motorcycle {
   websiteImages      String    @default("[]") // JSON array of image URLs
   websiteHighlights  String    @default("[]") // JSON array of highlight strings
   websitePrice       Float?    // optional public price override (defaults to sellingPrice)
+  websiteDiscountPercent Float @default(0) // % off shown on the website (display only)
   websitePublishedAt DateTime?
   websiteInquiries   WebsiteInquiry[]
 }

@@ -18,7 +18,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import { formatNPR, productFinalPrice } from "@/lib/format";
-import { parseHighlights, parseImages, publicPrice, useRefreshWebsite, useSections, useWebsiteMotorcycles, useWebsiteProducts, useWebsiteSettings, useBanners } from "./hooks";
+import { parseHighlights, parseImages, publicBasePrice, publicDiscountPercent, publicPrice, useRefreshWebsite, useSections, useWebsiteMotorcycles, useWebsiteProducts, useWebsiteSettings, useBanners } from "./hooks";
 import { CenterSpinner, Thumb } from "./shared";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
@@ -309,7 +309,17 @@ export function WebsitePreviewView() {
                                   </ul>
                                 )}
                                 <div className="flex items-center justify-between border-t pt-2">
-                                  <span className="text-sm font-bold text-orange-600">{formatNPR(publicPrice(m))}</span>
+                                  <div>
+                                    {publicDiscountPercent(m) > 0 && (
+                                      <p className="text-[11px] text-slate-400 line-through">{formatNPR(publicBasePrice(m))}</p>
+                                    )}
+                                    <span className="text-sm font-bold text-orange-600">{formatNPR(publicPrice(m))}</span>
+                                    {publicDiscountPercent(m) > 0 && (
+                                      <span className="ml-1.5 rounded bg-orange-100 px-1 py-0.5 text-[10px] font-semibold text-orange-700">
+                                        {publicDiscountPercent(m)}% OFF
+                                      </span>
+                                    )}
+                                  </div>
                                   <Button size="sm" className="h-7 text-xs" onClick={() => bookRide(m.id)}>
                                     Book Test Ride
                                   </Button>

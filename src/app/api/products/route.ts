@@ -63,6 +63,14 @@ export async function POST(req: NextRequest) {
     const category = body.category === "ACCESSORY" ? "ACCESSORY" : "PART";
     const initialStock = Math.max(0, Math.trunc(num(body.stock, 0)));
 
+    // ----- Website visibility fields (optional, set from the inventory form) -----
+    const cleanImages: string[] = Array.isArray(body.websiteImages)
+      ? body.websiteImages.filter((x: unknown) => typeof x === "string" && x.trim()).slice(0, 8)
+      : [];
+    const status = ["ACTIVE", "DISCONTINUED", "ARCHIVED"].includes(body.status) ? body.status : "ACTIVE";
+    // Auto-rule: only active products can appear on the website.
+    const websiteVisible = body.websiteVisible === true && status === "ACTIVE";
+
     let product;
     try {
       product = await db.product.create({
@@ -93,10 +101,11 @@ export async function POST(req: NextRequest) {
           stock: 0, // applied via movement below to keep ledger complete
           minStock: Math.max(0, Math.trunc(num(body.minStock, 5))),
           location: body.location?.trim() || null,
-          status: ["ACTIVE", "DISCONTINUED", "ARCHIVED"].includes(body.status)
-            ? body.status
-            : "ACTIVE",
+          status,
           supplierId: body.supplierId || null,
+          websiteVisible,
+          websiteDescription: body.websiteDescription?.trim() || null,
+          websiteImages: JSON.stringify(cleanImages),
         },
       });
     } catch (e) {

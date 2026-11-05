@@ -16,7 +16,8 @@ import {
   useWebsiteProducts,
   type WebsiteProductFilters,
 } from "./hooks";
-import { StringListEditor, TableSkeleton, Thumb, WebsiteStatusBadge } from "./shared";
+import { TableSkeleton, Thumb, WebsiteStatusBadge } from "./shared";
+import { ImageManager } from "@/components/shared/image-manager";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { useDebouncedValue } from "@/components/sales/hooks";
@@ -381,13 +382,11 @@ function ProductEditDialogInner({
               {product.discountType !== "NONE" ? " after discount" : ""}).
             </p>
           </div>
-          <StringListEditor
-            label="Image URLs"
-            values={images}
+          <ImageManager
+            images={images}
             onChange={setImages}
-            placeholder="https://..."
             max={8}
-            withPreview
+            kind={product.category === "ACCESSORY" ? "accessory" : "part"}
           />
         </div>
         <DialogFooter className="gap-2">

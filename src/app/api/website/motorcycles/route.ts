@@ -25,6 +25,7 @@ const MOTORCYCLE_SELECT = {
   websiteImages: true,
   websiteHighlights: true,
   websitePrice: true,
+  websiteDiscountPercent: true,
   websitePublishedAt: true,
 };
 
@@ -170,6 +171,13 @@ export async function PATCH(req: NextRequest) {
         if (!isFinite(n) || n < 0) return badRequest("websitePrice must be a non-negative number");
         data.websitePrice = n;
       }
+    }
+    if (body.websiteDiscountPercent !== undefined) {
+      const n = Number(body.websiteDiscountPercent);
+      if (!isFinite(n) || n < 0 || n > 100) {
+        return badRequest("websiteDiscountPercent must be between 0 and 100");
+      }
+      data.websiteDiscountPercent = n;
     }
 
     // Publish / unpublish bookkeeping: unpublishing also unfeatures the bike.

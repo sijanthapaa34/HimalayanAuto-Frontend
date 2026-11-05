@@ -59,6 +59,21 @@ export async function POST(req: NextRequest) {
       return isFinite(n) ? n : 0;
     };
 
+    // ----- Website listing fields (optional, set from the inventory form) -----
+    const cleanImages: string[] = Array.isArray(body.websiteImages)
+      ? body.websiteImages.filter((x: unknown) => typeof x === "string" && x.trim()).slice(0, 8)
+      : [];
+    const cleanHighlights: string[] = Array.isArray(body.websiteHighlights)
+      ? body.websiteHighlights.filter((x: unknown) => typeof x === "string" && x.trim()).slice(0, 10)
+      : [];
+    const status = ["IN_TRANSIT", "IN_STOCK", "RESERVED", "SOLD", "DELIVERED", "UNDER_INSPECTION", "UNAVAILABLE"].includes(body.status)
+      ? body.status
+      : "IN_STOCK";
+    // Auto-rule: sold/delivered units can never go live; otherwise honor the requested state.
+    const wantsPublish = body.websiteStatus === "PUBLISHED";
+    const canPublish = wantsPublish && status !== "SOLD" && status !== "DELIVERED";
+    const discountPct = Math.min(100, Math.max(0, num(body.websiteDiscountPercent)));
+
     let motorcycle;
     try {
       motorcycle = await db.motorcycle.create({
@@ -76,14 +91,18 @@ export async function POST(req: NextRequest) {
           costPrice: num(body.costPrice),
           sellingPrice: num(body.sellingPrice),
           discount: Math.max(0, num(body.discount)),
-          status: ["IN_TRANSIT", "IN_STOCK", "RESERVED", "SOLD", "DELIVERED", "UNDER_INSPECTION", "UNAVAILABLE"].includes(body.status)
-            ? body.status
-            : "IN_STOCK",
+          status,
           location: body.location?.trim() || null,
           warranty: body.warranty?.trim() || null,
           supplierId: body.supplierId || null,
           purchaseDate: body.purchaseDate ? new Date(body.purchaseDate) : null,
           notes: body.notes?.trim() || null,
+          websiteStatus: canPublish ? "PUBLISHED" : "UNPUBLISHED",
+          websitePublishedAt: canPublish ? new Date() : null,
+          websiteDescription: body.websiteDescription?.trim() || null,
+          websiteImages: JSON.stringify(cleanImages),
+          websiteHighlights: JSON.stringify(cleanHighlights),
+          websiteDiscountPercent: discountPct,
         },
       });
     } catch (e) {

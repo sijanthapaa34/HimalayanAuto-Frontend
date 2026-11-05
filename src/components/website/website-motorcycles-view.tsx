@@ -13,12 +13,15 @@ import type { WebsiteMotorcycle } from "@/lib/types";
 import {
   parseHighlights,
   parseImages,
+  publicBasePrice,
+  publicDiscountPercent,
   publicPrice,
   useUpdateWebsiteMotorcycle,
   useWebsiteMotorcycles,
   type WebsiteMotorcycleFilters,
 } from "./hooks";
 import { StringListEditor, TableSkeleton, Thumb, WebsiteStatusBadge } from "./shared";
+import { ImageManager, WebsitePricePreview } from "@/components/shared/image-manager";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -204,11 +207,22 @@ export function WebsiteMotorcyclesView() {
                   </TableCell>
                   <TableCell className="py-2">
                     <div className="flex items-center gap-1.5">
+                      {publicDiscountPercent(m) > 0 && (
+                        <span className="text-xs text-slate-400 line-through">{formatNPR(publicBasePrice(m))}</span>
+                      )}
                       <span className="text-sm font-medium">{formatNPR(publicPrice(m))}</span>
-                      {m.websitePrice != null && (
+                      {publicDiscountPercent(m) > 0 && (
                         <Badge
                           variant="outline"
                           className="text-[10px] px-1 py-0 bg-orange-50 text-orange-700 border-orange-200"
+                        >
+                          {publicDiscountPercent(m)}% off
+                        </Badge>
+                      )}
+                      {m.websitePrice != null && (
+                        <Badge
+                          variant="outline"
+                          className="text-[10px] px-1 py-0 bg-slate-50 text-slate-500 border-slate-200"
                         >
                           override
                         </Badge>
@@ -329,10 +343,14 @@ function MotoEditDialogInner({
   const update = useUpdateWebsiteMotorcycle();
   const [description, setDescription] = useState(motorcycle?.websiteDescription ?? "");
   const [price, setPrice] = useState(motorcycle?.websitePrice != null ? String(motorcycle.websitePrice) : "");
+  const [discountPct, setDiscountPct] = useState(String(motorcycle?.websiteDiscountPercent ?? 0));
   const [highlights, setHighlights] = useState<string[]>(parseHighlights(motorcycle?.websiteHighlights));
   const [images, setImages] = useState<string[]>(parseImages(motorcycle?.websiteImages));
 
   if (!motorcycle) return null;
+
+  const basePrice = Number(price) || motorcycle.sellingPrice;
+  const pct = Math.min(100, Math.max(0, Number(discountPct) || 0));
 
   function save() {
     if (!motorcycle) return;
@@ -341,11 +359,17 @@ function MotoEditDialogInner({
       toast.error("Enter a valid price override");
       return;
     }
+    const d = Number(discountPct) || 0;
+    if (isNaN(d) || d < 0 || d > 100) {
+      toast.error("Discount must be between 0 and 100");
+      return;
+    }
     update.mutate(
       {
         id: motorcycle.id,
         websiteDescription: description.trim() || null,
         websitePrice: p === "" ? null : Number(p),
+        websiteDiscountPercent: d,
         websiteHighlights: highlights.map((h) => h.trim()).filter(Boolean),
         websiteImages: images.map((i) => i.trim()).filter(Boolean),
       },
@@ -398,14 +422,22 @@ function MotoEditDialogInner({
             placeholder="e.g. 450cc liquid-cooled engine"
             max={10}
           />
-          <StringListEditor
-            label="Image URLs"
-            values={images}
-            onChange={setImages}
-            placeholder="https://..."
-            max={8}
-            withPreview
-          />
+          <ImageManager images={images} onChange={setImages} max={8} kind="motorcycle" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <Label className="text-xs">Website discount (%)</Label>
+              <Input
+                type="number"
+                min="0"
+                max="100"
+                className="h-8 text-sm"
+                value={discountPct}
+                onChange={(e) => setDiscountPct(e.target.value)}
+              />
+              <p className="text-[11px] text-muted-foreground">Shown as a % off badge on the listing.</p>
+            </div>
+          </div>
+          <WebsitePricePreview sellingPrice={motorcycle.sellingPrice} override={basePrice} discountPercent={pct} />
         </div>
         <DialogFooter className="gap-2">
           <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => onOpenChange(false)} disabled={update.isPending}>
@@ -458,7 +490,17 @@ function MotoPreviewDialog({
                     {m.year} · {m.color}
                   </p>
                 </div>
-                <p className="text-sm font-bold text-orange-600 whitespace-nowrap">{formatNPR(publicPrice(m))}</p>
+                <div className="text-right whitespace-nowrap">
+                  {publicDiscountPercent(m) > 0 && (
+                    <p className="text-[11px] text-slate-400 line-through">{formatNPR(publicBasePrice(m))}</p>
+                  )}
+                  <p className="text-sm font-bold text-orange-600">{formatNPR(publicPrice(m))}</p>
+                  {publicDiscountPercent(m) > 0 && (
+                    <span className="mt-0.5 inline-block rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-semibold text-orange-700">
+                      {publicDiscountPercent(m)}% OFF
+                    </span>
+                  )}
+                </div>
               </div>
               {highlights.length > 0 && (
                 <ul className="space-y-1">
