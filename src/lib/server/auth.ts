@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { verifyToken } from "@/lib/server/jwt";
 import type { Role } from "@/lib/types";
 
 export interface ServerAuthUser {
@@ -12,11 +13,9 @@ export interface ServerAuthUser {
   permissions: string[];
 }
 
-/** Extract the authenticated user from the x-user-id header. Returns null if invalid. */
-export async function getAuthUser(req: NextRequest): Promise<ServerAuthUser | null> {
-  const userId = req.headers.get("x-user-id");
-  if (!userId) return null;
-  const user = await db.user.findUnique({ where: { id: userId } });
+/** Load a user record into the server auth shape. Returns null if missing/inactive. */
+async function loadUser(id: string): Promise<ServerAuthUser | null> {
+  const user = await db.user.findUnique({ where: { id } });
   if (!user || !user.active) return null;
   let perms: string[] = [];
   try {
@@ -33,6 +32,27 @@ export async function getAuthUser(req: NextRequest): Promise<ServerAuthUser | nu
     phone: user.phone,
     permissions: perms,
   };
+}
+
+/**
+ * Extract the authenticated user. Accepted credentials, in order:
+ *   1. Authorization: Bearer <JWT access token> (auth service contract)
+ *   2. x-user-id header (internal service calls)
+ */
+export async function getAuthUser(req: NextRequest): Promise<ServerAuthUser | null> {
+  const authHeader = req.headers.get("authorization");
+  if (authHeader?.toLowerCase().startsWith("bearer ")) {
+    const token = authHeader.slice(7).trim();
+    const payload = token ? verifyToken(token) : null;
+    if (payload && payload.token_type === "access") {
+      return loadUser(payload.sub);
+    }
+    return null;
+  }
+
+  const userId = req.headers.get("x-user-id");
+  if (!userId) return null;
+  return loadUser(userId);
 }
 
 /** Require an authenticated user, optionally with one of the given roles. Returns user or throws a Response. */

@@ -10,6 +10,37 @@ export interface AuthUser {
   role: Role;
   phone?: string | null;
   permissions: string[];
+  // ----- Auth-service contract fields (from /api/auth/login response) -----
+  fullName?: string;
+  roles?: string[];
+  lastLoginAt?: string | null;
+}
+
+export interface AuthTokens {
+  accessToken: string;
+  refreshToken: string;
+}
+
+/** Raw user object returned by the auth service inside data.user */
+export interface ApiAuthUser {
+  id: string;
+  email: string;
+  fullName?: string | null;
+  phone?: string | null;
+  roles?: string[];
+  permissions?: string[];
+  lastLoginAt?: string | null;
+}
+
+/** Envelope returned by the auth service */
+export interface AuthEnvelope {
+  success: boolean;
+  data: {
+    accessToken: string;
+    refreshToken: string;
+    user: ApiAuthUser;
+  };
+  timestamp: string;
 }
 
 export interface Customer {

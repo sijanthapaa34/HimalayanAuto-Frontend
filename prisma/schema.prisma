@@ -17,6 +17,7 @@ model User {
   phone       String?
   permissions String   @default("[]")
   active      Boolean  @default(true)
+  lastLoginAt DateTime?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 }

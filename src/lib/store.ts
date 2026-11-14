@@ -2,12 +2,18 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { AuthUser, NavState, ViewKey } from "./types";
+import type { AuthTokens, AuthUser, NavState, ViewKey } from "./types";
 import { canAccessView } from "./permissions";
 
 interface AuthSlice {
   user: AuthUser | null;
+  accessToken: string | null;
+  refreshToken: string | null;
   setUser: (u: AuthUser | null) => void;
+  /** Store user + token pair returned by the auth service */
+  setSession: (u: AuthUser, tokens: AuthTokens) => void;
+  /** Rotate tokens after a refresh-token exchange */
+  setTokens: (tokens: AuthTokens) => void;
   logout: () => void;
 }
 
@@ -23,9 +29,15 @@ export const useAuth = create<AuthSlice>()(
   persist(
     (set) => ({
       user: null,
+      accessToken: null,
+      refreshToken: null,
       setUser: (u) => set({ user: u }),
+      setSession: (u, tokens) =>
+        set({ user: u, accessToken: tokens.accessToken, refreshToken: tokens.refreshToken }),
+      setTokens: (tokens) =>
+        set({ accessToken: tokens.accessToken, refreshToken: tokens.refreshToken }),
       logout: () => {
-        set({ user: null });
+        set({ user: null, accessToken: null, refreshToken: null });
         useNav.getState().goHome();
       },
     }),

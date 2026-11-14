@@ -1,44 +1,80 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { createHash } from "crypto";
+import { ACCESS_TOKEN_TTL_SEC, REFRESH_TOKEN_TTL_SEC, signToken } from "@/lib/server/jwt";
+import { toApiRoles, toJwtRolesClaim } from "@/lib/roles";
 
 function hash(pw: string) {
   return createHash("sha256").update(`cfmotor:${pw}`).digest("hex");
 }
 
+function fail(error: string, status: number) {
+  return NextResponse.json(
+    { success: false, error, timestamp: new Date().toISOString() },
+    { status }
+  );
+}
+
+// POST /api/auth/login
+// Body: { email, password }  (legacy { username, password } still accepted)
+// Response: { success, data: { accessToken, refreshToken, user }, timestamp }
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { username, password } = body as { username?: string; password?: string };
-    if (!username || !password) {
-      return NextResponse.json({ error: "Username and password are required" }, { status: 400 });
+    const identifier = (body.email ?? body.username ?? "") as string;
+    const password = body.password as string;
+    if (!identifier || !password) {
+      return fail("Email and password are required", 400);
     }
+
+    const id = identifier.trim().toLowerCase();
     const user = await db.user.findFirst({
-      where: {
-        OR: [{ username: username.trim().toLowerCase() }, { email: username.trim().toLowerCase() }],
-      },
+      where: { OR: [{ email: id }, { username: id }] },
     });
     if (!user || user.password !== hash(password)) {
-      return NextResponse.json({ error: "Invalid username or password" }, { status: 401 });
+      return fail("Invalid email or password", 401);
     }
     if (!user.active) {
-      return NextResponse.json(
-        { error: "This account has been deactivated. Contact the administrator." },
-        { status: 403 }
-      );
+      return fail("This account has been deactivated. Contact the administrator.", 403);
     }
+
+    // Record login time
+    const lastLoginAt = new Date();
+    await db.user.update({ where: { id: user.id }, data: { lastLoginAt } });
+
+    const claims = {
+      subject: user.id,
+      email: user.email,
+      roles: toJwtRolesClaim(user.role),
+    };
+    const access = signToken({ ...claims, tokenType: "access", ttlSec: ACCESS_TOKEN_TTL_SEC });
+    const refresh = signToken({ ...claims, tokenType: "refresh", ttlSec: REFRESH_TOKEN_TTL_SEC });
+
+    let permissions: string[] = [];
+    try {
+      permissions = JSON.parse(user.permissions || "[]");
+    } catch {
+      permissions = [];
+    }
+
     return NextResponse.json({
-      user: {
-        id: user.id,
-        username: user.username,
-        email: user.email,
-        name: user.name,
-        role: user.role,
-        phone: user.phone,
-        permissions: JSON.parse(user.permissions || "[]"),
+      success: true,
+      data: {
+        accessToken: access.token,
+        refreshToken: refresh.token,
+        user: {
+          id: user.id,
+          email: user.email,
+          fullName: user.name,
+          phone: user.phone,
+          roles: toApiRoles(user.role),
+          permissions,
+          lastLoginAt: lastLoginAt.toISOString(),
+        },
       },
+      timestamp: new Date().toISOString(),
     });
   } catch (e) {
-    return NextResponse.json({ error: e instanceof Error ? e.message : "Login failed" }, { status: 500 });
+    return fail(e instanceof Error ? e.message : "Login failed", 500);
   }
 }

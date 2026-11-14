@@ -9,12 +9,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Eye, EyeOff, Loader2, Lock, User, Bike, MapPin, ShieldCheck, Wrench, ShoppingCart } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/store";
-import type { AuthUser } from "@/lib/types";
+import { normalizeAuthUser } from "@/lib/roles";
+import type { AuthEnvelope } from "@/lib/types";
 import { toast } from "sonner";
 
 export function LoginView() {
-  const { setUser } = useAuth();
-  const [username, setUsername] = useState("");
+  const { setSession } = useAuth();
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(true);
@@ -24,18 +25,22 @@ export function LoginView() {
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     setError("");
-    if (!username.trim() || !password) {
-      setError("Please enter your username and password.");
+    if (!identifier.trim() || !password) {
+      setError("Please enter your email and password.");
       return;
     }
     setLoading(true);
     try {
-      const res = await api.post<{ user: AuthUser }>("/api/auth/login", {
-        username: username.trim(),
+      const res = await api.post<AuthEnvelope>("/api/auth/login", {
+        email: identifier.trim(),
         password,
       });
-      setUser(res.user);
-      toast.success(`Welcome back, ${res.user.name.split(" ")[0]}!`);
+      const user = normalizeAuthUser(res.data.user);
+      setSession(user, {
+        accessToken: res.data.accessToken,
+        refreshToken: res.data.refreshToken,
+      });
+      toast.success(`Welcome back, ${user.name.split(" ")[0]}!`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Login failed";
       setError(msg);
@@ -99,18 +104,18 @@ export function LoginView() {
             <CardContent className="px-0">
               <form onSubmit={handleLogin} className="space-y-4">
                 <div className="space-y-1.5">
-                  <Label htmlFor="username" className="text-xs">
-                    Username or email
+                  <Label htmlFor="email" className="text-xs">
+                    Email or username
                   </Label>
                   <div className="relative">
                     <User className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
                     <Input
-                      id="username"
+                      id="email"
                       autoComplete="username"
                       className="pl-8 h-9"
-                      placeholder="admin"
-                      value={username}
-                      onChange={(e) => setUsername(e.target.value)}
+                      placeholder="admin@himalayanauto.com"
+                      value={identifier}
+                      onChange={(e) => setIdentifier(e.target.value)}
                       disabled={loading}
                     />
                   </div>
@@ -163,23 +168,23 @@ export function LoginView() {
                   {loading ? "Signing in..." : "Sign in"}
                 </Button>
               </form>
-              <div className="mt-6 rounded-md bg-slate-50 border p-3">
+              {/* <div className="mt-6 rounded-md bg-slate-50 border p-3">
                 <p className="text-[11px] font-medium text-slate-600 mb-1.5">Demo accounts</p>
                 <div className="grid grid-cols-3 gap-2 text-[10px] text-muted-foreground">
-                  <button type="button" className="text-left hover:bg-white rounded p-1.5 border" onClick={() => { setUsername("admin"); setPassword("admin123"); }}>
-                    <span className="block font-semibold text-slate-700">Admin</span>
-                    admin / admin123
+                  <button type="button" className="text-left hover:bg-white rounded p-1.5 border" onClick={() => { setIdentifier("admin@himalayanauto.com"); setPassword("Mahesh12345678"); }}>
+                    <span className="block font-semibold text-slate-700">Owner</span>
+                    admin@himalayanauto.com
                   </button>
-                  <button type="button" className="text-left hover:bg-white rounded p-1.5 border" onClick={() => { setUsername("service"); setPassword("service123"); }}>
+                  <button type="button" className="text-left hover:bg-white rounded p-1.5 border" onClick={() => { setIdentifier("service"); setPassword("service123"); }}>
                     <span className="block font-semibold text-slate-700">Service</span>
                     service / service123
                   </button>
-                  <button type="button" className="text-left hover:bg-white rounded p-1.5 border" onClick={() => { setUsername("sales"); setPassword("sales123"); }}>
+                  <button type="button" className="text-left hover:bg-white rounded p-1.5 border" onClick={() => { setIdentifier("sales"); setPassword("sales123"); }}>
                     <span className="block font-semibold text-slate-700">Sales</span>
                     sales / sales123
                   </button>
                 </div>
-              </div>
+              </div> */}
             </CardContent>
           </Card>
         </div>

@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useAuth, useNav } from "@/lib/store";
 import { canAccessView } from "@/lib/permissions";
+import { api } from "@/lib/api";
 import { LoginView } from "@/components/layout/login-view";
 import { AppShell } from "@/components/layout/app-shell";
 
@@ -13,12 +14,10 @@ export default function Home() {
   // Revalidate the persisted session against the server on load
   useEffect(() => {
     if (!user) return;
-    fetch("/api/settings", { headers: { "x-user-id": user.id } })
-      .then((res) => {
-        if (!res.ok) throw new Error("session invalid");
-      })
+    api
+      .get("/api/settings")
       .catch(() => {
-        useAuth.getState().setUser(null);
+        useAuth.getState().logout();
       });
   }, [user]);
 
