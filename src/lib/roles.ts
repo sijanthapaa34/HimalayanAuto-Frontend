@@ -1,41 +1,10 @@
-// Role mapping between the internal roles (ADMIN/SERVICE/SALES) used across the
-// app and the API role slugs exposed by the auth contract (OWNER/MANAGER/
-// SALESPERSON/SERVICEPERSON). Safe to import from both client and server code.
+// Maps Spring Boot role slugs to the role labels used by the existing UI.
 
 import type { AuthUser, Role } from "./types";
 
-/** API role slugs (the values returned in `user.roles[]` and JWT `roles` claim) */
-export const API_ROLE_SLUGS = {
-  OWNER: "OWNER",
-  MANAGER: "MANAGER",
-  SALESPERSON: "SALESPERSON",
-  SERVICEPERSON: "SERVICEPERSON",
-} as const;
-
-/** Internal role -> API slug(s). ADMIN maps to OWNER (top-level account). */
-export function toApiRoles(role: string): string[] {
-  switch (role) {
-    case "ADMIN":
-      return [API_ROLE_SLUGS.OWNER];
-    case "SALES":
-      return [API_ROLE_SLUGS.SALESPERSON];
-    case "SERVICE":
-      return [API_ROLE_SLUGS.SERVICEPERSON];
-    default:
-      return [];
-  }
-}
-
-/** JWT `roles` claim format used by the auth service, e.g. "ROLE_OWNER" */
-export function toJwtRolesClaim(role: string): string {
-  return toApiRoles(role)
-    .map((r) => `ROLE_${r}`)
-    .join(",");
-}
-
 /**
- * API slug(s) -> internal Role. Legacy values (ADMIN/SALES/SERVICE) pass
- * through so old persisted sessions keep working.
+ * Spring Boot role slugs -> internal UI role. Preserve the raw slugs on
+ * AuthUser.roles so authorization checks can distinguish OWNER from MANAGER.
  */
 export function fromApiRoles(roles?: string[] | null): Role | null {
   if (!roles || roles.length === 0) return null;
@@ -59,7 +28,7 @@ export function normalizeAuthUser(u: {
   permissions?: string[];
   lastLoginAt?: string | null;
 }): AuthUser {
-  const role = fromApiRoles(u.roles) ?? "SALES"; // least privilege on unknown roles
+  const role = fromApiRoles(u.roles) ?? "UNKNOWN";
   const fullName = u.fullName?.trim() || u.email;
   return {
     id: u.id,

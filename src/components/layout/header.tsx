@@ -17,17 +17,22 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Bell, LogOut, Menu, Search, User, Bike, Wrench, Package, ClipboardList, Receipt, Users } from "lucide-react";
 import { useAuth, useNav } from "@/lib/store";
 import { api, qs } from "@/lib/api";
+import { authApi } from "@/lib/api/auth";
 import { timeAgo } from "@/lib/format";
 import type { AppNotification } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 
-function roleLabel(role: string) {
-  return role === "ADMIN" ? "Administrator" : role === "SERVICE" ? "Service Staff" : "Sales Staff";
+function roleLabel(role: string, roles?: string[]) {
+  if (roles?.includes("MANAGER")) return "Manager";
+  if (role === "ADMIN") return "Administrator";
+  if (role === "SERVICE") return "Service Staff";
+  if (role === "SALES") return "Sales Staff";
+  return "Unknown role";
 }
 
 export function Header({ onMobileMenu }: { onMobileMenu: () => void }) {
   const user = useAuth((s) => s.user);
-  const logout = useAuth((s) => s.logout);
   const navigate = useNav((s) => s.navigate);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -60,6 +65,14 @@ export function Header({ onMobileMenu }: { onMobileMenu: () => void }) {
   const showResults = query.trim().length >= 2 && searchOpen;
 
   if (!user) return null;
+
+  async function handleLogout() {
+    try {
+      await authApi.logout();
+    } catch {
+      toast.error("You were signed out locally, but the backend could not confirm logout.");
+    }
+  }
 
   const unread = notifQuery.data?.unread ?? 0;
 
@@ -203,7 +216,7 @@ export function Header({ onMobileMenu }: { onMobileMenu: () => void }) {
               </div>
               <div className="hidden sm:block text-left">
                 <p className="text-xs font-medium leading-tight">{user.name}</p>
-                <p className="text-[10px] text-muted-foreground leading-tight">{roleLabel(user.role)}</p>
+                <p className="text-[10px] text-muted-foreground leading-tight">{roleLabel(user.role, user.roles)}</p>
               </div>
             </button>
           </DropdownMenuTrigger>
@@ -214,10 +227,10 @@ export function Header({ onMobileMenu }: { onMobileMenu: () => void }) {
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem className="text-xs" disabled>
-              <User className="mr-2 h-3.5 w-3.5" /> Signed in as {roleLabel(user.role)}
+              <User className="mr-2 h-3.5 w-3.5" /> Signed in as {roleLabel(user.role, user.roles)}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem className="text-xs text-red-600" onClick={logout}>
+            <DropdownMenuItem className="text-xs text-red-600" onClick={() => void handleLogout()}>
               <LogOut className="mr-2 h-3.5 w-3.5" /> Logout
             </DropdownMenuItem>
           </DropdownMenuContent>

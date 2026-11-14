@@ -108,15 +108,15 @@ export function WebsitePreviewView() {
     }
     setSending(true);
     try {
-      const res = await api.post<{ ok: boolean; number: string }>("/api/website/public-inquiry", {
-        type: "TEST_RIDE",
-        name: form.name.trim(),
-        phone: form.phone.trim(),
-        email: form.email.trim() || undefined,
-        message: form.message.trim() || undefined,
+      await api.post("/api/public/inquiries", {
+        subjectType: "TEST_RIDE",
+        customerName: form.name.trim(),
+        customerPhone: form.phone.trim(),
+        customerEmail: form.email.trim() || undefined,
+        message: form.message.trim() || "Test ride request",
         motorcycleId: form.motorcycleId || undefined,
       });
-      toast.success(`Request ${res.number} sent!`);
+      toast.success("Test ride request sent!");
       setForm(EMPTY_RIDE_FORM);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to send request");

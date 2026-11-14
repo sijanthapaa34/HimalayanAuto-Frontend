@@ -7,10 +7,10 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Eye, EyeOff, Loader2, Lock, User, Bike, MapPin, ShieldCheck, Wrench, ShoppingCart } from "lucide-react";
-import { api } from "@/lib/api";
+import { authApi } from "@/lib/api/auth";
 import { useAuth } from "@/lib/store";
 import { normalizeAuthUser } from "@/lib/roles";
-import type { AuthEnvelope } from "@/lib/types";
+import type { AuthResponse } from "@/lib/types";
 import { toast } from "sonner";
 
 export function LoginView() {
@@ -31,14 +31,11 @@ export function LoginView() {
     }
     setLoading(true);
     try {
-      const res = await api.post<AuthEnvelope>("/api/auth/login", {
-        email: identifier.trim(),
-        password,
-      });
-      const user = normalizeAuthUser(res.data.user);
+      const res = await authApi.login(identifier.trim(), password);
+      const user = normalizeAuthUser(res.user);
       setSession(user, {
-        accessToken: res.data.accessToken,
-        refreshToken: res.data.refreshToken,
+        accessToken: res.accessToken,
+        refreshToken: res.refreshToken,
       });
       toast.success(`Welcome back, ${user.name.split(" ")[0]}!`);
     } catch (err) {
@@ -105,13 +102,13 @@ export function LoginView() {
               <form onSubmit={handleLogin} className="space-y-4">
                 <div className="space-y-1.5">
                   <Label htmlFor="email" className="text-xs">
-                    Email or username
+                    Email
                   </Label>
                   <div className="relative">
                     <User className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
                     <Input
                       id="email"
-                      autoComplete="username"
+                      autoComplete="email"
                       className="pl-8 h-9"
                       placeholder="admin@himalayanauto.com"
                       value={identifier}
@@ -168,23 +165,6 @@ export function LoginView() {
                   {loading ? "Signing in..." : "Sign in"}
                 </Button>
               </form>
-              {/* <div className="mt-6 rounded-md bg-slate-50 border p-3">
-                <p className="text-[11px] font-medium text-slate-600 mb-1.5">Demo accounts</p>
-                <div className="grid grid-cols-3 gap-2 text-[10px] text-muted-foreground">
-                  <button type="button" className="text-left hover:bg-white rounded p-1.5 border" onClick={() => { setIdentifier("admin@himalayanauto.com"); setPassword("Mahesh12345678"); }}>
-                    <span className="block font-semibold text-slate-700">Owner</span>
-                    admin@himalayanauto.com
-                  </button>
-                  <button type="button" className="text-left hover:bg-white rounded p-1.5 border" onClick={() => { setIdentifier("service"); setPassword("service123"); }}>
-                    <span className="block font-semibold text-slate-700">Service</span>
-                    service / service123
-                  </button>
-                  <button type="button" className="text-left hover:bg-white rounded p-1.5 border" onClick={() => { setIdentifier("sales"); setPassword("sales123"); }}>
-                    <span className="block font-semibold text-slate-700">Sales</span>
-                    sales / sales123
-                  </button>
-                </div>
-              </div> */}
             </CardContent>
           </Card>
         </div>

@@ -1,70 +1,138 @@
 "use client";
 
-// Client-side API helper. Adds auth headers (JWT Bearer token with
-// x-user-id fallback), transparently refreshes expired access tokens
-// and unwraps errors.
+// Client-side API helper for the Spring Boot REST API.
 
 import { useAuth } from "./store";
 
-const API_BASE_URL = "http://localhost:8080";
+const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080").replace(/\/+$/, "");
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  code?: string;
+
+  constructor(message: string, status: number, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
-const AUTH_PATHS = ["/api/auth/login", "/api/auth/refresh"];
+type ApiEnvelope<T> = {
+  success?: boolean;
+  data?: T;
+  error?: {
+    code?: string;
+    message?: string;
+    details?: string;
+  };
+};
 
-function authHeaders(): Record<string, string> {
+const AUTH_PATHS = ["/api/auth/login", "/api/auth/refresh", "/api/auth/logout"];
+
+function authHeaders(): HeadersInit {
   if (typeof window === "undefined") return {};
-  const { accessToken, user } = useAuth.getState();
+  const { accessToken } = useAuth.getState();
   if (accessToken) return { Authorization: `Bearer ${accessToken}` };
-  if (user?.id) return { "x-user-id": user.id }; // legacy persisted sessions
   return {};
 }
 
-// ---------- Refresh token flow (single-flight) ----------
-let refreshInFlight: Promise<boolean> | null = null;
+type RefreshResult = "refreshed" | "invalid";
+let refreshInFlight: Promise<RefreshResult> | null = null;
 
-function tryRefresh(): Promise<boolean> {
+function errorFromPayload(payload: unknown, status: number): ApiError {
+  const envelope = payload && typeof payload === "object" ? (payload as ApiEnvelope<unknown>) : undefined;
+  const backendError = envelope?.error;
+  const statusMessage =
+    status === 401
+      ? "Your session is invalid or expired. Please sign in again."
+      : status === 403
+        ? "You do not have permission to perform this action."
+        : status === 404
+          ? "The requested API resource was not found."
+          : status >= 500
+            ? "The backend server encountered an error. Please try again later."
+            : null;
+  const message =
+    statusMessage ??
+    backendError?.message ??
+    (payload && typeof payload === "object" && "message" in payload && typeof payload.message === "string"
+      ? payload.message
+      : null) ??
+    `Request failed (${status})`;
+  return new ApiError(message, status, backendError?.code);
+}
+
+async function readPayload(res: Response): Promise<unknown> {
+  const text = await res.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    if (res.ok) {
+      throw new ApiError("The backend returned an invalid response.", 502);
+    }
+    return { message: text };
+  }
+}
+
+async function fetchBackend(input: RequestInfo | URL, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(input, init);
+  } catch {
+    throw new ApiError("Unable to reach the backend API.", 0);
+  }
+}
+
+function unwrap<T>(payload: unknown, status: number): T {
+  if (payload && typeof payload === "object" && "success" in payload) {
+    const envelope = payload as ApiEnvelope<T>;
+    if (envelope.success === false) {
+      throw errorFromPayload(payload, status);
+    }
+    if (envelope.success === true) return envelope.data as T;
+  }
+  return payload as T;
+}
+
+async function refreshAccessToken(): Promise<RefreshResult> {
+  const { refreshToken, setTokens } = useAuth.getState();
+  if (!refreshToken) return "invalid";
+
+  const res = await fetchBackend(`${API_BASE_URL}/api/auth/refresh`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ refreshToken }),
+    cache: "no-store",
+    credentials: "include",
+  });
+  const payload = await readPayload(res);
+
+  if (res.status === 401 || res.status === 403) return "invalid";
+  if (!res.ok) throw errorFromPayload(payload, res.status);
+
+  const data = unwrap<{
+    accessToken?: string;
+    refreshToken?: string;
+  }>(payload, res.status);
+  if (!data?.accessToken || !data.refreshToken) {
+    throw new ApiError("The backend returned an invalid refresh response.", 502);
+  }
+  setTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
+  return "refreshed";
+}
+
+function tryRefresh(): Promise<RefreshResult> {
   if (!refreshInFlight) {
-    refreshInFlight = (async () => {
-      try {
-        const { refreshToken, setTokens } = useAuth.getState();
-        if (!refreshToken) return false;
-        const res = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ refreshToken }),
-          cache: "no-store",
-        });
-        if (!res.ok) return false;
-        const json = (await res.json()) as {
-          data?: { accessToken?: string; refreshToken?: string };
-        };
-        const next = json?.data;
-        if (!next?.accessToken || !next.refreshToken) return false;
-        setTokens({ accessToken: next.accessToken, refreshToken: next.refreshToken });
-        return true;
-      } catch {
-        return false;
-      } finally {
-        // Release the single-flight slot on the next microtask tick
-        setTimeout(() => {
-          refreshInFlight = null;
-        }, 0);
-      }
-    })();
+    refreshInFlight = refreshAccessToken().finally(() => {
+      refreshInFlight = null;
+    });
   }
   return refreshInFlight;
 }
 
 async function execute<T>(method: string, path: string, body?: unknown): Promise<T> {
   const isForm = typeof FormData !== "undefined" && body instanceof FormData;
-  const res = await fetch(`${API_BASE_URL}${path}`, {
+  const res = await fetchBackend(`${API_BASE_URL}${path}`, {
     method,
     headers: {
       ...(isForm ? {} : { "Content-Type": "application/json" }),
@@ -72,26 +140,11 @@ async function execute<T>(method: string, path: string, body?: unknown): Promise
     },
     body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
     cache: "no-store",
+    credentials: "include",
   });
-  const text = await res.text();
-  let data: unknown = null;
-  try {
-    data = text ? JSON.parse(text) : null;
-  } catch {
-    data = null;
-  }
-  if (!res.ok) {
-    const message =
-      (data && typeof data === "object" && "error" in data && typeof (data as { error: unknown }).error === "string"
-        ? (data as { error: string }).error
-        : null) ??
-      (data && typeof data === "object" && "message" in data && typeof (data as { message: unknown }).message === "string"
-        ? (data as { message: string }).message
-        : null) ??
-      `Request failed (${res.status})`;
-    throw new ApiError(message, res.status);
-  }
-  return data as T;
+  const payload = await readPayload(res);
+  if (!res.ok) throw errorFromPayload(payload, res.status);
+  return unwrap<T>(payload, res.status);
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -106,11 +159,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       !isAuthPath &&
       typeof window !== "undefined"
     ) {
-      const refreshed = await tryRefresh();
-      if (refreshed) {
+      const refreshResult = await tryRefresh();
+      if (refreshResult === "refreshed") {
         return execute<T>(method, path, body);
       }
-      // Session cannot be recovered → drop it so the login screen shows.
       useAuth.getState().logout();
     }
     throw err;

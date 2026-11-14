@@ -1,6 +1,6 @@
 // Shared types for CF Motor Management System
 
-export type Role = "ADMIN" | "SERVICE" | "SALES";
+export type Role = "ADMIN" | "SERVICE" | "SALES" | "UNKNOWN";
 
 export interface AuthUser {
   id: string;
@@ -32,15 +32,11 @@ export interface ApiAuthUser {
   lastLoginAt?: string | null;
 }
 
-/** Envelope returned by the auth service */
-export interface AuthEnvelope {
-  success: boolean;
-  data: {
-    accessToken: string;
-    refreshToken: string;
-    user: ApiAuthUser;
-  };
-  timestamp: string;
+/** Data payload returned inside the Spring Boot ApiResponse envelope. */
+export interface AuthResponse {
+  accessToken: string;
+  refreshToken: string;
+  user: ApiAuthUser;
 }
 
 export interface Customer {
