@@ -4,14 +4,10 @@
 
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Globe2, Info } from "lucide-react";
 import { api } from "@/lib/api";
 import { todayISO, formatNPR } from "@/lib/format";
 import type { Motorcycle, Supplier } from "@/lib/types";
 import { MOTORCYCLE_STATUSES } from "@/lib/types";
-import { ImageManager, WebsitePricePreview } from "@/components/shared/image-manager";
-import { StringListEditor } from "@/components/website/shared";
-import { parseHighlights, parseImages } from "@/components/website/hooks";
 import {
   Dialog,
   DialogContent,
@@ -24,7 +20,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -52,17 +47,10 @@ interface FormState {
   sellingPrice: string;
   discount: string;
   status: string;
-  location: string;
   warranty: string;
   supplierId: string;
   purchaseDate: string;
   description: string;
-  // Website listing
-  publishToWebsite: boolean;
-  websiteImages: string[];
-  websiteDescription: string;
-  websiteHighlights: string[];
-  websiteDiscountPercent: string;
 }
 
 function emptyForm(): FormState {
@@ -81,16 +69,10 @@ function emptyForm(): FormState {
     sellingPrice: "",
     discount: "0",
     status: "IN_STOCK",
-    location: "",
     warranty: "",
     supplierId: "",
     purchaseDate: todayISO(),
     description: "",
-    publishToWebsite: true,
-    websiteImages: [],
-    websiteDescription: "",
-    websiteHighlights: [],
-    websiteDiscountPercent: "0",
   };
 }
 
@@ -130,16 +112,10 @@ export function MotorcycleFormDialog({
         sellingPrice: String(motorcycle.sellingPrice ?? 0),
         discount: String(motorcycle.discount ?? 0),
         status: motorcycle.status,
-        location: motorcycle.location ?? "",
         warranty: motorcycle.warranty ?? "",
         supplierId: motorcycle.supplierId ?? "",
         purchaseDate: motorcycle.purchaseDate ? motorcycle.purchaseDate.slice(0, 10) : "",
         description: motorcycle.description ?? "",
-        publishToWebsite: motorcycle.websiteStatus === "PUBLISHED",
-        websiteImages: parseImages(motorcycle.websiteImages),
-        websiteDescription: motorcycle.websiteDescription ?? "",
-        websiteHighlights: parseHighlights(motorcycle.websiteHighlights),
-        websiteDiscountPercent: String(motorcycle.websiteDiscountPercent ?? 0),
       });
     } else {
       setForm(emptyForm());
@@ -185,17 +161,10 @@ export function MotorcycleFormDialog({
       sellingPrice: Number(form.sellingPrice) || 0,
       discount: Number(form.discount) || 0,
       status: form.status,
-      location: form.location.trim() || null,
       warranty: form.warranty.trim() || null,
       supplierId: form.supplierId || null,
       purchaseDate: form.purchaseDate || null,
       description: form.description.trim() || null,
-      // Website listing — the API auto-blocks publishing for sold/delivered units
-      websiteStatus: form.publishToWebsite ? "PUBLISHED" : "UNPUBLISHED",
-      websiteImages: form.websiteImages,
-      websiteDescription: form.websiteDescription.trim() || null,
-      websiteHighlights: form.websiteHighlights,
-      websiteDiscountPercent: Math.min(100, Math.max(0, Number(form.websiteDiscountPercent) || 0)),
     };
 
     setSaving(true);
@@ -215,11 +184,7 @@ export function MotorcycleFormDialog({
       } else {
         payload.costPrice = Number(form.costPrice) || 0;
         const res = await api.post<{ motorcycle: Motorcycle }>("/api/motorcycles", payload);
-        toast.success(
-          form.publishToWebsite && form.status !== "SOLD" && form.status !== "DELIVERED"
-            ? "Motorcycle added & published to the website"
-            : "Motorcycle added to inventory"
-        );
+        toast.success("Motorcycle added to inventory");
         qc.invalidateQueries({ queryKey: ["motorcycles"] });
         qc.invalidateQueries({ queryKey: ["website-motorcycles"] });
         qc.invalidateQueries({ queryKey: ["website-overview"] });
@@ -247,7 +212,7 @@ export function MotorcycleFormDialog({
 
         <div className="space-y-4">
           <section className="space-y-3">
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Unit Identification</p>
+            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Unit Identification & Specifications</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label className="text-xs">Brand *</Label>
@@ -343,10 +308,6 @@ export function MotorcycleFormDialog({
                 </Select>
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">Showroom location</Label>
-                <Input className="h-8 text-sm" value={form.location} onChange={(e) => set("location", e.target.value)} placeholder="e.g. Showroom floor / Store" />
-              </div>
-              <div className="space-y-1">
                 <Label className="text-xs">Warranty</Label>
                 <Input className="h-8 text-sm" value={form.warranty} onChange={(e) => set("warranty", e.target.value)} placeholder="e.g. 2 years / 30,000 km" />
               </div>
@@ -371,82 +332,6 @@ export function MotorcycleFormDialog({
               <Label className="text-xs">Description</Label>
               <Textarea className="text-sm min-h-14" value={form.description} onChange={(e) => set("description", e.target.value)} placeholder="Optional notes about this unit" />
             </div>
-          </section>
-
-          <Separator />
-
-          <section className="space-y-3">
-            <div className="flex items-center gap-1.5">
-              <Globe2 className="h-3.5 w-3.5 text-orange-600" />
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Website Listing</p>
-            </div>
-
-            <div className="flex items-start justify-between gap-3 rounded-md border border-orange-200 bg-orange-50/60 px-3 py-2.5">
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-slate-800">Publish to website</p>
-                <p className="text-[11px] text-muted-foreground">
-                  With this on, the bike goes live as soon as it is saved. Sold or delivered units are removed from the website automatically.
-                </p>
-              </div>
-              <Switch
-                checked={form.publishToWebsite}
-                onCheckedChange={(v) => setForm((f) => ({ ...f, publishToWebsite: v }))}
-                aria-label="Publish to website"
-              />
-            </div>
-
-            {form.status === "SOLD" || form.status === "DELIVERED" ? (
-              <p className="flex items-start gap-1.5 rounded-md border bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
-                <Info className="h-3.5 w-3.5 mt-0.5 shrink-0" />
-                This unit is {humanize(form.status).toLowerCase()} — it will not appear on the website even if publishing is on.
-              </p>
-            ) : null}
-
-            <ImageManager
-              images={form.websiteImages}
-              onChange={(imgs) => setForm((f) => ({ ...f, websiteImages: imgs }))}
-              max={8}
-              kind="motorcycle"
-            />
-
-            <div className="space-y-1">
-              <Label className="text-xs">Public description</Label>
-              <Textarea
-                className="text-sm min-h-16"
-                value={form.websiteDescription}
-                onChange={(e) => set("websiteDescription", e.target.value)}
-                placeholder="What customers see on the website listing — selling points, condition, extras..."
-              />
-            </div>
-
-            <StringListEditor
-              label="Key highlights"
-              values={form.websiteHighlights}
-              onChange={(hs) => setForm((f) => ({ ...f, websiteHighlights: hs }))}
-              placeholder="e.g. 450cc liquid-cooled engine"
-              max={6}
-            />
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label className="text-xs">Website discount (%)</Label>
-                <Input
-                  type="number"
-                  min="0"
-                  max="100"
-                  className="h-8 text-sm"
-                  value={form.websiteDiscountPercent}
-                  onChange={(e) => set("websiteDiscountPercent", e.target.value)}
-                  placeholder="0"
-                />
-                <p className="text-[11px] text-muted-foreground">Display only — shown as a % off badge on the website listing.</p>
-              </div>
-            </div>
-
-            <WebsitePricePreview
-              sellingPrice={Number(form.sellingPrice) || 0}
-              discountPercent={Number(form.websiteDiscountPercent) || 0}
-            />
           </section>
         </div>
 
