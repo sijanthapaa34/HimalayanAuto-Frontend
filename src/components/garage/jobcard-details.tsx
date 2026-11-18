@@ -6,14 +6,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, qs } from "@/lib/api";
-import { useNav, useAuth } from "@/lib/store";
+import { useNav } from "@/lib/store";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { CustomerPicker } from "@/components/shared/customer-picker";
 import { MotorcyclePicker, bikeLine } from "./helpers";
 import { JobSheetDocument, type JobCardDetail } from "./job-sheet";
-import { canViewCost } from "@/lib/permissions";
 import { formatNPR, humanize, todayISO } from "@/lib/format";
 import { SERVICE_TYPES, PAYMENT_METHODS } from "@/lib/types";
 import { Button } from "@/components/ui/button";
@@ -338,10 +337,7 @@ function historyBack(navigate: (v: "jobcards" | "appointments") => void, appoint
 
 function JobCardDetailView({ id }: { id: string }) {
   const navigate = useNav((s) => s.navigate);
-  const user = useAuth((s) => s.user);
   const qc = useQueryClient();
-  const canManage = user?.role === "ADMIN" || user?.role === "SERVICE";
-  const seeCost = canViewCost(user);
 
   const [completeOpen, setCompleteOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -357,7 +353,6 @@ function JobCardDetailView({ id }: { id: string }) {
   const { data: techData } = useQuery({
     queryKey: ["technicians"],
     queryFn: () => api.get<{ items: { id: string; name: string; role: string }[] }>("/api/technicians"),
-    enabled: canManage,
     retry: false,
   });
 
@@ -445,12 +440,12 @@ function JobCardDetailView({ id }: { id: string }) {
                 <Printer className="h-3.5 w-3.5 mr-1.5" /> Print
               </Button>
 
-              {canManage && status === "OPEN" && (
+              {status === "OPEN" && (
                 <Button size="sm" className="h-8 text-xs bg-orange-600 hover:bg-orange-700 text-white" onClick={() => void doPatch({ status: "IN_PROGRESS" }, "Work started")}>
                   <Play className="h-3.5 w-3.5 mr-1.5" /> Start Work
                 </Button>
               )}
-              {canManage && status === "IN_PROGRESS" && (
+              {status === "IN_PROGRESS" && (
                 <>
                   <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => void doPatch({ status: "WAITING_PARTS" }, "Marked as waiting for parts")}>
                     <PauseCircle className="h-3.5 w-3.5 mr-1.5" /> Waiting Parts
@@ -460,7 +455,7 @@ function JobCardDetailView({ id }: { id: string }) {
                   </Button>
                 </>
               )}
-              {canManage && status === "WAITING_PARTS" && (
+              {status === "WAITING_PARTS" && (
                 <>
                   <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => void doPatch({ status: "IN_PROGRESS" }, "Work resumed")}>
                     <Play className="h-3.5 w-3.5 mr-1.5" /> Resume Work
@@ -470,12 +465,12 @@ function JobCardDetailView({ id }: { id: string }) {
                   </Button>
                 </>
               )}
-              {canManage && status === "READY" && (
+              {status === "READY" && (
                 <Button size="sm" className="h-8 text-xs bg-orange-600 hover:bg-orange-700 text-white" onClick={() => setCompleteOpen(true)}>
                   <CheckCircle2 className="h-3.5 w-3.5 mr-1.5" /> Complete Job
                 </Button>
               )}
-              {canManage && (status === "COMPLETED" || status === "DELIVERED") && (
+              {(status === "COMPLETED" || status === "DELIVERED") && (
                 <>
                   {balance > 0.001 && (
                     <Button size="sm" className="h-8 text-xs bg-orange-600 hover:bg-orange-700 text-white" onClick={() => setPayOpen(true)}>
@@ -489,7 +484,7 @@ function JobCardDetailView({ id }: { id: string }) {
                   )}
                 </>
               )}
-              {canManage && status !== "DELIVERED" && status !== "CANCELLED" && (
+              {status !== "DELIVERED" && status !== "CANCELLED" && (
                 <Button variant="outline" size="sm" className="h-8 text-xs text-red-600 hover:text-red-700 hover:bg-red-50" onClick={() => setCancelOpen(true)}>
                   <XCircle className="h-3.5 w-3.5 mr-1.5" /> Cancel Job
                 </Button>
@@ -498,8 +493,7 @@ function JobCardDetailView({ id }: { id: string }) {
           }
         />
 
-        {canManage && (
-          <div className="flex items-center gap-2 flex-wrap mb-4 -mt-2">
+        <div className="flex items-center gap-2 flex-wrap mb-4 -mt-2">
             <span className="text-xs text-muted-foreground">Technician:</span>
             <Select
               value={job.technicianId ?? "unassigned"}
@@ -524,12 +518,11 @@ function JobCardDetailView({ id }: { id: string }) {
             <span className="text-[11px] text-muted-foreground hidden sm:inline">
               Workflow: Open → In Progress → Waiting Parts / Ready → Completed → Delivered
             </span>
-          </div>
-        )}
+        </div>
       </div>
 
       {/* Printable job sheet */}
-      <JobSheetDocument job={job} canSeeCost={seeCost} onPatch={(p) => doPatch(p)} onAddPart={addPart} onRemovePart={removePart} />
+      <JobSheetDocument job={job} onPatch={(p) => doPatch(p)} onAddPart={addPart} onRemovePart={removePart} />
 
       {/* Complete confirmation */}
       <ConfirmDialog

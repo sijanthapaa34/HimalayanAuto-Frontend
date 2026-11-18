@@ -39,6 +39,22 @@ function authHeaders(): HeadersInit {
 type RefreshResult = "refreshed" | "invalid";
 let refreshInFlight: Promise<RefreshResult> | null = null;
 
+function accessTokenExpiresSoon(): boolean {
+  const { accessToken } = useAuth.getState();
+  const payload = accessToken?.split(".")[1];
+  if (!payload) return false;
+
+  try {
+    const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
+    const claims = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "="))) as {
+      exp?: unknown;
+    };
+    return typeof claims.exp === "number" && claims.exp * 1000 <= Date.now() + 30_000;
+  } catch {
+    return false;
+  }
+}
+
 function errorFromPayload(payload: unknown, status: number): ApiError {
   const envelope = payload && typeof payload === "object" ? (payload as ApiEnvelope<unknown>) : undefined;
   const backendError = envelope?.error;
@@ -149,6 +165,18 @@ async function execute<T>(method: string, path: string, body?: unknown): Promise
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const isAuthPath = AUTH_PATHS.some((p) => path.startsWith(p));
+  if (
+    !isAuthPath &&
+    typeof window !== "undefined" &&
+    accessTokenExpiresSoon()
+  ) {
+    const refreshResult = await tryRefresh();
+    if (refreshResult === "invalid") {
+      useAuth.getState().logout();
+      throw new ApiError("Your session is invalid or expired. Please sign in again.", 401);
+    }
+  }
+
   try {
     return await execute<T>(method, path, body);
   } catch (err) {

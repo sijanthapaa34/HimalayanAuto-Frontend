@@ -44,13 +44,11 @@ function InfoField({ label, value, sub }: { label: string; value: React.ReactNod
 
 export function JobSheetDocument({
   job,
-  canSeeCost,
   onPatch,
   onAddPart,
   onRemovePart,
 }: {
   job: JobCardDetail;
-  canSeeCost: boolean;
   onPatch: (data: Record<string, unknown>) => Promise<boolean>;
   onAddPart: (productId: string, quantity: number) => Promise<void>;
   onRemovePart: (partId: string) => Promise<void>;
@@ -65,7 +63,7 @@ export function JobSheetDocument({
           {/* Document header */}
           <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 pb-4 border-b-2 border-slate-800">
             <div>
-              <h1 className="text-lg font-bold tracking-wide">CF MOTOR — SERVICE CENTRE</h1>
+              <h1 className="text-lg font-bold tracking-wide">Himalayan Auto Nexus — SERVICE CENTRE</h1>
               <p className="text-[11px] text-slate-500 mt-0.5">Buddha Chowk, Pokhara · Tel: 061-560789</p>
               <p className="text-[11px] text-slate-500">Two-wheeler sales, service &amp; genuine spare parts</p>
             </div>
@@ -133,7 +131,7 @@ export function JobSheetDocument({
           <WorkPerformedSection key={job.workPerformed} job={job} frozen={frozen} onPatch={onPatch} />
 
           {/* Spare parts */}
-          <PartsSection job={job} canSeeCost={canSeeCost} frozen={frozen} onAddPart={onAddPart} onRemovePart={onRemovePart} />
+          <PartsSection job={job} frozen={frozen} onAddPart={onAddPart} onRemovePart={onRemovePart} />
 
           {/* Labor */}
           <LaborSection
@@ -328,13 +326,11 @@ function WorkPerformedSection({
 
 function PartsSection({
   job,
-  canSeeCost,
   frozen,
   onAddPart,
   onRemovePart,
 }: {
   job: JobCardDetail;
-  canSeeCost: boolean;
   frozen: boolean;
   onAddPart: (productId: string, quantity: number) => Promise<void>;
   onRemovePart: (partId: string) => Promise<void>;
@@ -365,7 +361,7 @@ function PartsSection({
   };
 
   const editable = !frozen;
-  const cols = 5 + (canSeeCost ? 1 : 0) + (editable ? 1 : 0);
+  const cols = 6 + (editable ? 1 : 0);
 
   return (
     <section className="pt-4">
@@ -378,7 +374,7 @@ function PartsSection({
               <th className="text-left font-semibold px-2 py-1.5">SKU</th>
               <th className="text-center font-semibold px-2 py-1.5 w-12">Qty</th>
               <th className="text-right font-semibold px-2 py-1.5">Unit Price</th>
-              {canSeeCost && <th className="text-right font-semibold px-2 py-1.5">Cost</th>}
+              <th className="text-right font-semibold px-2 py-1.5">Cost</th>
               <th className="text-right font-semibold px-2 py-1.5">Line Total</th>
               {editable && <th className="w-8 no-print" />}
             </tr>
@@ -406,11 +402,9 @@ function PartsSection({
                 <td className="px-2 py-1.5 font-mono text-[11px] text-slate-500">{p.sku ?? "—"}</td>
                 <td className="px-2 py-1.5 text-center tabular-nums">{p.quantity}</td>
                 <td className="px-2 py-1.5 text-right tabular-nums">{formatNPR(p.unitPrice)}</td>
-                {canSeeCost && (
-                  <td className="px-2 py-1.5 text-right tabular-nums text-slate-500">
-                    {formatNPR(p.product?.costPrice ?? 0)}
-                  </td>
-                )}
+                <td className="px-2 py-1.5 text-right tabular-nums text-slate-500">
+                  {formatNPR(p.product?.costPrice ?? 0)}
+                </td>
                 <td className="px-2 py-1.5 text-right tabular-nums font-medium">{formatNPR(p.total)}</td>
                 {editable && (
                   <td className="px-1 py-1.5 no-print">

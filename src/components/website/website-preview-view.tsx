@@ -55,7 +55,7 @@ export function WebsitePreviewView() {
   const refresh = useRefreshWebsite();
 
   const settings = settingsQ.data?.settings;
-  const siteTitle = settings?.siteTitle ?? "CF Motor";
+  const siteTitle = settings?.siteTitle ?? "Himalayan Auto Nexus";
 
   // Only published / visible content reaches this preview.
   const banners = useMemo(

@@ -1,12 +1,11 @@
 "use client";
 
-// Motorcycle profile — specs, role-gated pricing, ownership & service history, timeline.
+// Motorcycle profile — specs, pricing, ownership & service history, timeline.
 
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { useNav, useAuth } from "@/lib/store";
-import { canManageWebsiteVisibility, canViewCost } from "@/lib/permissions";
+import { useNav } from "@/lib/store";
 import { formatNPR, formatDate, formatDateTime, humanize } from "@/lib/format";
 import type { Motorcycle, VehicleOwnership, JobCard, SaleItem } from "@/lib/types";
 import { MOTORCYCLE_STATUSES } from "@/lib/types";
@@ -72,9 +71,6 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 export function MotorcycleDetailsView({ params }: { params: Record<string, string> }) {
   const navigate = useNav((s) => s.navigate);
-  const user = useAuth((s) => s.user);
-  const seeCost = canViewCost(user);
-  const canWebsite = canManageWebsiteVisibility(user);
   const qc = useQueryClient();
   const [editOpen, setEditOpen] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -216,11 +212,9 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
                 ))}
               </SelectContent>
             </Select>
-            {(user?.role === "ADMIN" || user?.role === "SERVICE") && (
-              <Button size="sm" className="h-8 text-xs" onClick={() => setEditOpen(true)}>
-                <Pencil className="h-3.5 w-3.5 mr-1.5" /> Edit
-              </Button>
-            )}
+            <Button size="sm" className="h-8 text-xs" onClick={() => setEditOpen(true)}>
+              <Pencil className="h-3.5 w-3.5 mr-1.5" /> Edit
+            </Button>
           </>
         }
       />
@@ -243,15 +237,12 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
             <Field label="Engine No."><span className="font-mono">{m.engineNumber}</span></Field>
             <Field label="Reg. No.">{m.regNumber ?? "Not registered"}</Field>
             <Field label="Location">{m.location ?? "—"}</Field>
-            {seeCost && (
-              <Field label="Expected sale price">
-                <span className="font-semibold">{formatNPR(finalPrice)}</span>
-                {(m.discount || 0) > 0 && (
-                  <span className="ml-1.5 text-[11px] text-muted-foreground line-through">{formatNPR(m.sellingPrice)}</span>
-                )}
-              </Field>
-            )}
-            {!seeCost && <Field label="Selling price"><span className="font-semibold">{formatNPR(finalPrice)}</span></Field>}
+            <Field label="Expected sale price">
+              <span className="font-semibold">{formatNPR(finalPrice)}</span>
+              {(m.discount || 0) > 0 && (
+                <span className="ml-1.5 text-[11px] text-muted-foreground line-through">{formatNPR(m.sellingPrice)}</span>
+              )}
+            </Field>
             <Field label="Current owner">{currentOwner ? currentOwner.customer?.name ?? "—" : "Showroom stock"}</Field>
             <Field label="Added on">{formatDate(m.createdAt)}</Field>
           </div>
@@ -277,7 +268,7 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
           </CardContent>
         </Card>
 
-        {/* Pricing (role-gated) */}
+        {/* Pricing */}
         <Card className="border shadow-none">
           <CardHeader className="pb-2"><CardTitle className="text-sm">Pricing</CardTitle></CardHeader>
           <CardContent className="space-y-3 text-xs">
@@ -292,23 +283,16 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
             )}
             <Separator />
             <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-              {seeCost && <Field label="Cost price">{formatNPR(m.costPrice)}</Field>}
-              {seeCost && (
-                <Field label="Expected profit">
-                  <span className={expectedProfit >= 0 ? "text-emerald-700" : "text-red-600"}>
-                    {formatNPR(expectedProfit)}
-                  </span>
-                </Field>
-              )}
-              {seeCost && (
-                <Field label="Margin">
-                  {finalPrice > 0 ? `${((expectedProfit / finalPrice) * 100).toFixed(1)}%` : "—"}
-                </Field>
-              )}
+              <Field label="Cost price">{formatNPR(m.costPrice)}</Field>
+              <Field label="Expected profit">
+                <span className={expectedProfit >= 0 ? "text-emerald-700" : "text-red-600"}>
+                  {formatNPR(expectedProfit)}
+                </span>
+              </Field>
+              <Field label="Margin">
+                {finalPrice > 0 ? `${((expectedProfit / finalPrice) * 100).toFixed(1)}%` : "—"}
+              </Field>
             </div>
-            {!seeCost && (
-              <p className="text-[11px] text-muted-foreground">Cost and profit figures are hidden for your role.</p>
-            )}
           </CardContent>
         </Card>
       </div>
@@ -348,8 +332,7 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
           {m.websiteDescription && (
             <p className="rounded bg-slate-50 border p-2 text-slate-700 whitespace-pre-line">{m.websiteDescription}</p>
           )}
-          {canWebsite && (
-            <div className="flex flex-wrap gap-2 pt-0.5">
+          <div className="flex flex-wrap gap-2 pt-0.5">
               <Button
                 size="sm"
                 variant={websitePublished ? "outline" : "default"}
@@ -363,8 +346,7 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
               <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => navigate("website-motorcycles")}>
                 Manage all listings
               </Button>
-            </div>
-          )}
+          </div>
         </CardContent>
       </Card>
 

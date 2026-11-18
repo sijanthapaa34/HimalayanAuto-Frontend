@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import { api, qs } from "@/lib/api";
-import { useAuth, useNav } from "@/lib/store";
+import { useNav } from "@/lib/store";
 import { formatNPR, formatDate, humanize } from "@/lib/format";
 import { DataTable } from "@/components/shared/data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -289,9 +289,7 @@ function SalesTab({ from, to }: { from: string; to: string }) {
 // ---------- Inventory tab ----------
 
 function InventoryTab({ from, to }: { from: string; to: string }) {
-  const user = useAuth((s) => s.user);
   const navigate = useNavigate2();
-  const showCost = user?.role !== "SALES";
   const { data, isLoading } = useReport<InventoryReport>("inventory", from, to);
 
   return (
@@ -322,22 +320,18 @@ function InventoryTab({ from, to }: { from: string; to: string }) {
             { key: "stock", header: "Stock", className: "text-center", render: (r) => <span className="tabular-nums font-medium">{r.stock}</span> },
             { key: "minStock", header: "Min", className: "text-center", render: (r) => <span className="tabular-nums text-xs text-muted-foreground">{r.minStock}</span> },
             { key: "stockStatus", header: "Status", render: (r) => <StatusBadge value={r.stockStatus} /> },
-            ...(showCost
-              ? [
-                  {
-                    key: "costPrice",
-                    header: "Cost",
-                    className: "text-right",
-                    render: (r: InvRow) => <span className="tabular-nums text-xs">{formatNPR(r.costPrice ?? 0)}</span>,
-                  },
-                  {
-                    key: "stockValue",
-                    header: "Stock Value",
-                    className: "text-right",
-                    render: (r: InvRow) => <span className="tabular-nums text-xs">{formatNPR(r.stockValue ?? 0)}</span>,
-                  },
-                ]
-              : []),
+            {
+              key: "costPrice",
+              header: "Cost",
+              className: "text-right",
+              render: (r: InvRow) => <span className="tabular-nums text-xs">{formatNPR(r.costPrice ?? 0)}</span>,
+            },
+            {
+              key: "stockValue",
+              header: "Stock Value",
+              className: "text-right",
+              render: (r: InvRow) => <span className="tabular-nums text-xs">{formatNPR(r.stockValue ?? 0)}</span>,
+            },
             { key: "sellingPrice", header: "Price", className: "text-right", render: (r) => <span className="tabular-nums text-xs">{formatNPR(r.sellingPrice)}</span> },
           ]}
           rows={data?.rows ?? []}
@@ -613,7 +607,6 @@ export function ReportsView() {
   const [tab, setTab] = useState("sales");
   const [from, setFrom] = useState(monthStartISO);
   const [to, setTo] = useState(todayISO);
-  const user = useAuth((s) => s.user);
 
   const reload = () => qc.invalidateQueries({ queryKey: ["reports"] });
 
@@ -669,11 +662,6 @@ export function ReportsView() {
         </TabsContent>
       </Tabs>
 
-      {user?.role === "SALES" && (
-        <p className="mt-4 text-[11px] text-muted-foreground">
-          Note: cost prices, stock valuation and purchase figures are hidden for your role.
-        </p>
-      )}
     </div>
   );
 }

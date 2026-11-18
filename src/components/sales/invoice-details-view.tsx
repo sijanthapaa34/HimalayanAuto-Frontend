@@ -3,13 +3,12 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { useAuth, useNav } from "@/lib/store";
+import { useNav } from "@/lib/store";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { formatNPR, formatDateTime, humanize } from "@/lib/format";
-import { can } from "@/lib/permissions";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
@@ -29,10 +28,7 @@ import { RecordPaymentDialog } from "./record-payment-dialog";
 
 export function InvoiceDetailsView({ params }: { params: Record<string, string> }) {
   const navigate = useNav((s) => s.navigate);
-  const user = useAuth((s) => s.user);
   const qc = useQueryClient();
-  const isAdmin = user?.role === "ADMIN";
-  const canRecord = can(user, "record_payments");
 
   const [payOpen, setPayOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -97,7 +93,7 @@ export function InvoiceDetailsView({ params }: { params: Record<string, string> 
     );
   }
 
-  const showPayButton = sale.status === "COMPLETED" && balance > 0.001 && canRecord;
+  const showPayButton = sale.status === "COMPLETED" && balance > 0.001;
 
   return (
     <div>
@@ -117,7 +113,7 @@ export function InvoiceDetailsView({ params }: { params: Record<string, string> 
                   <Wallet className="h-3.5 w-3.5 mr-1.5" /> Record Payment
                 </Button>
               )}
-              {sale.status === "PENDING_APPROVAL" && isAdmin && (
+              {sale.status === "PENDING_APPROVAL" && (
                 <>
                   <Button size="sm" className="h-8 text-xs" onClick={() => setApproveOpen(true)}>
                     <Check className="h-3.5 w-3.5 mr-1.5" /> Approve
@@ -132,7 +128,7 @@ export function InvoiceDetailsView({ params }: { params: Record<string, string> 
                   </Button>
                 </>
               )}
-              {sale.status === "COMPLETED" && isAdmin && (
+              {sale.status === "COMPLETED" && (
                 <Button
                   variant="outline"
                   size="sm"

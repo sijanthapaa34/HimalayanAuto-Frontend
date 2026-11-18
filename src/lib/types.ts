@@ -1,6 +1,13 @@
-// Shared types for CF Motor Management System
+// Shared types for Himalayan Auto Nexus Management System
 
-export type Role = "ADMIN" | "SERVICE" | "SALES" | "UNKNOWN";
+/** Supported backend role slugs. */
+export type RoleSlug =
+  | "ADMIN"
+  | "SERVICE"
+  | "SALES";
+
+/** Role values used by the UI, including users with unsupported roles. */
+export type Role = RoleSlug | "UNKNOWN";
 
 export interface AuthUser {
   id: string;
@@ -9,10 +16,8 @@ export interface AuthUser {
   name: string;
   role: Role;
   phone?: string | null;
-  permissions: string[];
   // ----- Auth-service contract fields (from /api/auth/login response) -----
   fullName?: string;
-  roles?: string[];
   lastLoginAt?: string | null;
 }
 
@@ -27,8 +32,7 @@ export interface ApiAuthUser {
   email: string;
   fullName?: string | null;
   phone?: string | null;
-  roles?: string[];
-  permissions?: string[];
+  roles?: RoleSlug[];
   lastLoginAt?: string | null;
 }
 
@@ -155,10 +159,14 @@ export interface Product {
   id: string;
   name: string;
   sku: string;
+  color?: string | null;
   barcode?: string | null;
   category: string; // PART | ACCESSORY
   subCategory?: string | null;
   brand?: string | null;
+  size?: string | null;
+  material?: string | null;
+  warrantyMonths?: number | null;
   description?: string | null;
   unit: string;
   compatibleBrands: string;
@@ -180,6 +188,72 @@ export interface Product {
   websiteDescription?: string | null;
   websiteImages?: string;
   websitePrice?: number | null;
+}
+
+export interface InventoryItemRecord {
+  id: string;
+  itemType: "SPARE_PART" | "ACCESSORY";
+  categoryId?: string | null;
+  categoryName?: string | null;
+  sku: string;
+  barcode?: string | null;
+  name: string;
+  brand?: string | null;
+  warrantyMonths?: number | null;
+  manufacturerPartNo?: string | null;
+  costPrice: number;
+  sellingPrice: number;
+  minPrice?: number | null;
+  qtyOnHand: number;
+  minStock: number;
+  maxStock?: number | null;
+  location?: string | null;
+  imageUrl?: string | null;
+  description?: string | null;
+  isPublished: boolean;
+  attributes?: string | null;
+  defaultSupplierId?: string | null;
+  defaultSupplierName?: string | null;
+  createdAt: string;
+}
+
+export interface PurchaseOrderItemRecord {
+  id: string;
+  inventoryItemId?: string | null;
+  itemSku?: string | null;
+  itemName?: string | null;
+  isMotorcycle: boolean;
+  variantId?: string | null;
+  description: string;
+  qty: number;
+  qtyReceived: number;
+  unitCost: number;
+  lineTotal: number;
+  supplierPartNo?: string | null;
+}
+
+export interface PurchaseOrderRecord {
+  id: string;
+  poNo: string;
+  supplierId: string;
+  supplierName: string;
+  createdBy: string;
+  createdByName?: string | null;
+  approvedBy?: string | null;
+  poDate: string;
+  expectedDelivery?: string | null;
+  status: string;
+  subtotal: number;
+  taxAmount: number;
+  shippingCost: number;
+  grandTotal: number;
+  paidAmount: number;
+  orderedAt?: string | null;
+  receivedAt?: string | null;
+  closedAt?: string | null;
+  notes?: string | null;
+  items: PurchaseOrderItemRecord[];
+  createdAt: string;
 }
 
 export interface InventoryMovement {
@@ -490,7 +564,6 @@ export interface StaffUser {
   name: string;
   role: Role;
   phone?: string | null;
-  permissions: string;
   active: boolean;
   createdAt: string;
 }

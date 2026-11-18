@@ -1,10 +1,10 @@
 # MASTER LOVABLE PROMPT
 
-# CF MOTOR — GARAGE, SERVICE, SALES & INVENTORY MANAGEMENT SYSTEM
+# Himalayan Auto Nexus — GARAGE, SERVICE, SALES & INVENTORY MANAGEMENT SYSTEM
 
 ## 1. Project Overview
 
-Build a complete, professional, frontend-focused **Garage Management, Motorcycle Inventory, Spare Parts Inventory, Service Management, and Sales Management System** for CF Motor, a motorcycle showroom and service center located at Buddha Chowk, Pokhara, Nepal.
+Build a complete, professional, frontend-focused **Garage Management, Motorcycle Inventory, Spare Parts Inventory, Service Management, and Sales Management System** for Himalayan Auto Nexus, a motorcycle showroom and service center located at Buddha Chowk, Pokhara, Nepal.
 
 This is an internal business management portal used by:
 
@@ -180,7 +180,7 @@ Create a single internal portal.
 Suggested structure:
 
 ```text
-CF Motor Management System
+Himalayan Auto Nexus Management System
 │
 ├── Authentication
 │   └── Login
@@ -576,7 +576,7 @@ Examples:
 - KTM.
 - CFMoto.
 - Royal Enfield.
-- Other motorcycle brands managed by CF Motor.
+- Other motorcycle brands managed by Himalayan Auto Nexus.
 
 Do not assume every brand is available.
 
@@ -783,7 +783,7 @@ Supplier fields:
 
 ## Purchase Entry
 
-When CF Motor purchases motorcycles, spare parts, or accessories from a supplier, staff should record the purchase.
+When Himalayan Auto Nexus purchases motorcycles, spare parts, or accessories from a supplier, staff should record the purchase.
 
 Purchase form:
 
@@ -1498,7 +1498,7 @@ Create a billing module.
 - View payment history.
 - Cancel, subject to permission.
 
-Use a professional invoice layout suitable for CF Motor.
+Use a professional invoice layout suitable for Himalayan Auto Nexus.
 
 Do not fabricate legal tax invoice requirements. Keep tax fields configurable until verified against applicable Nepal requirements.
 

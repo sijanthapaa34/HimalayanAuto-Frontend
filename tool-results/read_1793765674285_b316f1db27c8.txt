@@ -1,10 +1,10 @@
      1→     1→# MASTER LOVABLE PROMPT
      2→     2→
-     3→     3→# CF MOTOR — GARAGE, SERVICE, SALES & INVENTORY MANAGEMENT SYSTEM
+     3→     3→# Himalayan Auto Nexus — GARAGE, SERVICE, SALES & INVENTORY MANAGEMENT SYSTEM
      4→     4→
      5→     5→## 1. Project Overview
      6→     6→
-     7→     7→Build a complete, professional, frontend-focused **Garage Management, Motorcycle Inventory, Spare Parts Inventory, Service Management, and Sales Management System** for CF Motor, a motorcycle showroom and service center located at Buddha Chowk, Pokhara, Nepal.
+     7→     7→Build a complete, professional, frontend-focused **Garage Management, Motorcycle Inventory, Spare Parts Inventory, Service Management, and Sales Management System** for Himalayan Auto Nexus, a motorcycle showroom and service center located at Buddha Chowk, Pokhara, Nepal.
      8→     8→
      9→     9→This is an internal business management portal used by:
     10→    10→
@@ -180,7 +180,7 @@
    180→   180→Suggested structure:
    181→   181→
    182→   182→```text
-   183→   183→CF Motor Management System
+   183→   183→Himalayan Auto Nexus Management System
    184→   184→│
    185→   185→├── Authentication
    186→   186→│   └── Login
@@ -576,7 +576,7 @@
    576→   576→- KTM.
    577→   577→- CFMoto.
    578→   578→- Royal Enfield.
-   579→   579→- Other motorcycle brands managed by CF Motor.
+   579→   579→- Other motorcycle brands managed by Himalayan Auto Nexus.
    580→   580→
    581→   581→Do not assume every brand is available.
    582→   582→
@@ -783,7 +783,7 @@
    783→   783→
    784→   784→## Purchase Entry
    785→   785→
-   786→   786→When CF Motor purchases motorcycles, spare parts, or accessories from a supplier, staff should record the purchase.
+   786→   786→When Himalayan Auto Nexus purchases motorcycles, spare parts, or accessories from a supplier, staff should record the purchase.
    787→   787→
    788→   788→Purchase form:
    789→   789→
@@ -1498,7 +1498,7 @@
   1498→  1498→- View payment history.
   1499→  1499→- Cancel, subject to permission.
   1500→  1500→
-  1501→  1501→Use a professional invoice layout suitable for CF Motor.
+  1501→  1501→Use a professional invoice layout suitable for Himalayan Auto Nexus.
   1502→  1502→
   1503→  1503→Do not fabricate legal tax invoice requirements. Keep tax fields configurable until verified against applicable Nepal requirements.
   1504→  1504→

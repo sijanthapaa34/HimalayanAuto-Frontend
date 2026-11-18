@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, qs } from "@/lib/api";
-import { useNav, useAuth } from "@/lib/store";
+import { useNav } from "@/lib/store";
 import { DataTable } from "@/components/shared/data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { PageHeader } from "@/components/shared/page-header";
@@ -40,12 +40,9 @@ type JobCardRow = Omit<JobCard, "customer" | "motorcycle"> & {
 export function WorkshopView() {
   const navigate = useNav((s) => s.navigate);
   const params = useNav((s) => s.params);
-  const user = useAuth((s) => s.user);
   const qc = useQueryClient();
   const today = todayISO();
   const [completeJob, setCompleteJob] = useState<JobCardRow | null>(null);
-
-  const canManage = user?.role === "ADMIN" || user?.role === "SERVICE";
 
   // Daily auto generation — runs once on mount; server decides if it is due.
   useEffect(() => {
@@ -297,7 +294,7 @@ export function WorkshopView() {
                 key: "actions",
                 header: "Action",
                 className: "text-right w-36",
-                render: (j) => (canManage ? quickAction(j) : null),
+                render: (j) => quickAction(j),
               },
             ]}
             rows={activeJobs}

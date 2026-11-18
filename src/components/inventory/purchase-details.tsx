@@ -1,18 +1,23 @@
 "use client";
 
-// Purchase order details — full-page create form, receiving workflow and payments.
+// Purchase order creation and inventory receipt workflow.
 
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, qs } from "@/lib/api";
 import { useNav } from "@/lib/store";
-import { formatNPR, formatDate, formatDateTime, todayISO } from "@/lib/format";
-import type { Purchase, PurchaseItem, Product, Motorcycle, Supplier, Payment } from "@/lib/types";
-import { PAYMENT_METHODS } from "@/lib/types";
+import { formatNPR, formatDate, todayISO } from "@/lib/format";
+import type {
+  Purchase,
+  PurchaseItem,
+  Product,
+  Motorcycle,
+  Supplier,
+  PurchaseOrderRecord,
+} from "@/lib/types";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
-import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -44,14 +49,11 @@ import {
 import {
   ShoppingCart,
   PackageCheck,
-  Banknote,
   Trash2,
   Plus,
   Bike,
-  X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { humanize } from "@/lib/format";
 import { ProductPicker } from "./product-picker";
 
 type PurchaseDetailItem = Omit<PurchaseItem, "product" | "motorcycle"> & {
@@ -62,8 +64,53 @@ type PurchaseDetailItem = Omit<PurchaseItem, "product" | "motorcycle"> & {
 type PurchaseDetail = Omit<Purchase, "supplier" | "items" | "payments"> & {
   supplier: Supplier | null;
   items: PurchaseDetailItem[];
-  payments: Payment[];
+  paidAmount: number;
 };
+
+function toPurchaseDetail(order: PurchaseOrderRecord): PurchaseDetail {
+  const invoiceMatch = order.notes?.match(/(?:^|\n)Supplier invoice: ([^\n]+)/);
+  const notes = order.notes?.replace(/(?:^|\n)Supplier invoice: [^\n]+/, "").trim();
+  return {
+    id: order.id,
+    number: order.poNo,
+    supplierId: order.supplierId,
+    supplier: {
+      id: order.supplierId,
+      name: order.supplierName,
+      phone: "",
+      status: "ACTIVE",
+    },
+    date: order.expectedDelivery ?? order.poDate,
+    status: order.status,
+    paymentStatus:
+      order.paidAmount >= order.grandTotal
+        ? "PAID"
+        : order.paidAmount > 0
+          ? "PARTIAL"
+          : "UNPAID",
+    total: order.grandTotal,
+    invoiceNumber: invoiceMatch?.[1],
+    notes: notes || null,
+    items: order.items.map((item) => ({
+      id: item.id,
+      purchaseId: order.id,
+      productId: item.inventoryItemId,
+      product: null,
+      motorcycleId: item.isMotorcycle ? item.variantId : null,
+      motorcycle: null,
+      description: `${item.itemName ?? item.description}${item.itemSku ? ` · ${item.itemSku}` : ""}`,
+      quantity: item.qty,
+      receivedQty: item.qtyReceived,
+      costPrice: item.unitCost,
+      sellingPrice: 0,
+      discount: 0,
+      total: item.lineTotal,
+    })),
+    paidAmount: order.paidAmount,
+    userName: order.createdByName,
+    createdAt: order.createdAt,
+  };
+}
 
 // ================= New purchase form =================
 
@@ -76,7 +123,6 @@ interface DraftItem {
   sub: string;
   quantity: string;
   costPrice: string;
-  sellingPrice: string;
 }
 
 let draftKey = 0;
@@ -98,7 +144,7 @@ function PurchaseCreateForm() {
 
   const suppliersQ = useQuery({
     queryKey: ["suppliers"],
-    queryFn: () => api.get<{ items: Supplier[] }>("/api/suppliers"),
+    queryFn: () => api.get<Array<Pick<Supplier, "id" | "name">>>("/api/suppliers"),
   });
   const bikesQ = useQuery({
     queryKey: ["motorcycles", "IN_TRANSIT"],
@@ -108,13 +154,13 @@ function PurchaseCreateForm() {
   const addProductRow = () =>
     setDrafts((d) => [
       ...d,
-      { key: nextKey(), kind: "product", productId: null, motorcycleId: null, label: "", sub: "", quantity: "1", costPrice: "", sellingPrice: "" },
+      { key: nextKey(), kind: "product", productId: null, motorcycleId: null, label: "", sub: "", quantity: "1", costPrice: "" },
     ]);
 
   const addMotorcycleRow = () =>
     setDrafts((d) => [
       ...d,
-      { key: nextKey(), kind: "motorcycle", productId: null, motorcycleId: null, label: "", sub: "", quantity: "1", costPrice: "", sellingPrice: "" },
+      { key: nextKey(), kind: "motorcycle", productId: null, motorcycleId: null, label: "", sub: "", quantity: "1", costPrice: "" },
     ]);
 
   const patchDraft = (key: string, patch: Partial<DraftItem>) =>
@@ -133,38 +179,42 @@ function PurchaseCreateForm() {
   );
 
   async function save() {
+    if (!supplierId) {
+      toast.error("Select a supplier");
+      return;
+    }
     if (readyItems.length === 0) {
       toast.error("Add at least one item (product or motorcycle)");
       return;
     }
     for (const it of drafts) {
-      if (Number(it.quantity) < 1) {
+      if (!Number.isInteger(Number(it.quantity)) || Number(it.quantity) < 1) {
         toast.error(`Quantity for "${it.label || "item"}" must be at least 1`);
         return;
       }
-      if (it.costPrice === "" || isNaN(Number(it.costPrice)) || Number(it.costPrice) < 0) {
+      if (it.costPrice === "" || isNaN(Number(it.costPrice)) || Number(it.costPrice) <= 0) {
         toast.error(`Enter a valid cost price for "${it.label || "item"}"`);
         return;
       }
     }
     setSaving(true);
     try {
-      const res = await api.post<{ purchase: Purchase }>("/api/purchases", {
-        supplierId: supplierId || null,
-        date,
-        invoiceNumber: invoiceNumber || null,
-        notes: notes || null,
+      const order = await api.post<PurchaseOrderRecord>("/api/purchase-orders", {
+        supplierId,
+        expectedDelivery: date ? new Date(`${date}T00:00:00`).toISOString() : null,
+        notes: [invoiceNumber ? `Supplier invoice: ${invoiceNumber}` : "", notes].filter(Boolean).join("\n") || null,
         items: readyItems.map((it) => ({
-          productId: it.kind === "product" ? it.productId : null,
-          motorcycleId: it.kind === "motorcycle" ? it.motorcycleId : null,
-          quantity: Number(it.quantity) || 0,
-          costPrice: Number(it.costPrice) || 0,
-          sellingPrice: Number(it.sellingPrice) || 0,
+          inventoryItemId: it.kind === "product" ? it.productId : null,
+          isMotorcycle: it.kind === "motorcycle",
+          variantId: it.kind === "motorcycle" ? it.motorcycleId : null,
+          description: it.label,
+          qty: Number(it.quantity) || 0,
+          unitCost: Number(it.costPrice) || 0,
         })),
       });
-      toast.success(`Purchase ${res.purchase.number} created`);
+      toast.success(`Purchase ${order.poNo} created`);
       qc.invalidateQueries({ queryKey: ["purchases"] });
-      navigate("purchase-details", { id: res.purchase.id });
+      navigate("purchase-details", { id: order.id });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to create purchase");
     } finally {
@@ -196,18 +246,17 @@ function PurchaseCreateForm() {
           <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
               <Label className="text-xs">Supplier</Label>
-              <Select value={supplierId || "__none"} onValueChange={(v) => setSupplierId(v === "__none" ? "" : v)}>
+              <Select value={supplierId} onValueChange={setSupplierId}>
                 <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Select supplier" /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="__none" className="text-xs">— None —</SelectItem>
-                  {(suppliersQ.data?.items ?? []).map((s) => (
+                  {(suppliersQ.data ?? []).map((s) => (
                     <SelectItem key={s.id} value={s.id} className="text-xs">{s.name}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-1">
-              <Label className="text-xs">Date</Label>
+              <Label className="text-xs">Expected delivery</Label>
               <Input type="date" className="h-8 text-sm" value={date} onChange={(e) => setDate(e.target.value)} />
             </div>
             <div className="space-y-1">
@@ -266,7 +315,6 @@ function PurchaseCreateForm() {
                 <TableHead className="text-xs">Item</TableHead>
                 <TableHead className="text-xs w-20">Qty</TableHead>
                 <TableHead className="text-xs w-32">Cost price</TableHead>
-                <TableHead className="text-xs w-32">Selling price</TableHead>
                 <TableHead className="text-xs text-right w-28">Line total</TableHead>
                 <TableHead className="w-10" />
               </TableRow>
@@ -287,7 +335,6 @@ function PurchaseCreateForm() {
                                   stock: 0,
                                   unit: "pcs",
                                   costPrice: Number(it.costPrice) || 0,
-                                  sellingPrice: Number(it.sellingPrice) || 0,
                                 } as Product)
                               : null
                           }
@@ -301,7 +348,6 @@ function PurchaseCreateForm() {
                               label: p.name,
                               sub: p.sku,
                               costPrice: it.costPrice || String(p.costPrice),
-                              sellingPrice: it.sellingPrice || String(p.sellingPrice),
                             });
                           }}
                         />
@@ -316,7 +362,6 @@ function PurchaseCreateForm() {
                             label: bike ? `${bike.brand} ${bike.model} ${bike.year}` : "",
                             sub: bike ? `VIN ${bike.vin}` : "",
                             costPrice: it.costPrice || String(bike?.costPrice ?? ""),
-                            sellingPrice: it.sellingPrice || String(bike?.sellingPrice ?? ""),
                             quantity: "1",
                           });
                         }}
@@ -348,9 +393,6 @@ function PurchaseCreateForm() {
                   <TableCell>
                     <Input type="number" min="0" className="h-8 text-sm" value={it.costPrice} onChange={(e) => patchDraft(it.key, { costPrice: e.target.value })} />
                   </TableCell>
-                  <TableCell>
-                    <Input type="number" min="0" className="h-8 text-sm" value={it.sellingPrice} onChange={(e) => patchDraft(it.key, { sellingPrice: e.target.value })} />
-                  </TableCell>
                   <TableCell className="text-right text-xs font-medium">
                     {formatNPR((Number(it.quantity) || 0) * (Number(it.costPrice) || 0))}
                   </TableCell>
@@ -375,8 +417,6 @@ interface ReceiveTarget {
   itemId: string;
   label: string;
   remaining: number;
-  costPrice: string;
-  sellingPrice: string;
 }
 
 function ReceiveDialog({
@@ -390,36 +430,19 @@ function ReceiveDialog({
   target: ReceiveTarget | null;
   purchaseNumber: string;
   onOpenChange: (o: boolean) => void;
-  onReceived: (received: Record<string, number>, prices: Record<string, { costPrice: number; sellingPrice: number }>) => Promise<void>;
+  onReceived: (received: Record<string, number>) => Promise<void>;
 }) {
-  const [qty, setQty] = useState("");
-  const [cost, setCost] = useState("");
-  const [selling, setSelling] = useState("");
+  const [qty, setQty] = useState(target ? String(target.remaining) : "");
   const [saving, setSaving] = useState(false);
-
-  useMemo(() => {
-    if (open && target) {
-      setQty(String(target.remaining));
-      setCost(target.costPrice);
-      setSelling(target.sellingPrice);
-    }
-  }, [open, target?.itemId]);
 
   async function submit() {
     if (!target) return;
     const n = Math.trunc(Number(qty));
-    if (!isFinite(n) || n < 0) return toast.error("Enter a valid quantity");
+    if (!isFinite(n) || n < 1) return toast.error("Enter a valid quantity");
     if (n > target.remaining) return toast.error(`Only ${target.remaining} remaining to receive`);
     setSaving(true);
     try {
-      const prices: Record<string, { costPrice: number; sellingPrice: number }> = {};
-      if (cost !== "" && Number(cost) !== Number(target.costPrice)) {
-        prices[target.itemId] = { ...(prices[target.itemId] ?? {}), costPrice: Number(cost) };
-      }
-      if (selling !== "" && Number(selling) !== Number(target.sellingPrice)) {
-        prices[target.itemId] = { ...(prices[target.itemId] ?? {}), sellingPrice: Number(selling) };
-      }
-      await onReceived({ [target.itemId]: n }, prices);
+      await onReceived({ [target.itemId]: n });
       onOpenChange(false);
     } finally {
       setSaving(false);
@@ -444,18 +467,8 @@ function ReceiveDialog({
               <Label className="text-xs">Receive quantity *</Label>
               <Input type="number" min="0" max={target.remaining} className="h-8 text-sm" value={qty} onChange={(e) => setQty(e.target.value)} />
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label className="text-xs">Cost price (Rs.)</Label>
-                <Input type="number" min="0" className="h-8 text-sm" value={cost} onChange={(e) => setCost(e.target.value)} />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Selling price (Rs.)</Label>
-                <Input type="number" min="0" className="h-8 text-sm" value={selling} onChange={(e) => setSelling(e.target.value)} />
-              </div>
-            </div>
             <p className="text-[11px] text-muted-foreground">
-              Prices update the catalogue when changed. Stock is added the moment you confirm.
+              The ordered cost price is applied to inventory when the stock is received.
             </p>
           </div>
         )}
@@ -472,88 +485,6 @@ function ReceiveDialog({
   );
 }
 
-// ================= Payment dialog =================
-
-function PaymentDialog({
-  open,
-  onOpenChange,
-  due,
-  onSubmit,
-}: {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
-  due: number;
-  onSubmit: (amount: number, method: string, reference: string) => Promise<void>;
-}) {
-  const [amount, setAmount] = useState("");
-  const [method, setMethod] = useState("CASH");
-  const [reference, setReference] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  useMemo(() => {
-    if (open) {
-      setAmount(due > 0 ? String(due) : "");
-      setMethod("CASH");
-      setReference("");
-    }
-  }, [open, due]);
-
-  async function submit() {
-    const n = Number(amount);
-    if (!isFinite(n) || n <= 0) return toast.error("Enter a valid amount");
-    setSaving(true);
-    try {
-      await onSubmit(n, method, reference);
-      onOpenChange(false);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle className="text-base">Record Payment</DialogTitle>
-        </DialogHeader>
-        <div className="space-y-3">
-          <div className="rounded-md border bg-slate-50 px-2.5 py-2 text-xs flex justify-between">
-            <span className="text-muted-foreground">Outstanding due</span>
-            <span className="font-semibold">{formatNPR(due)}</span>
-          </div>
-          <div className="space-y-1">
-            <Label className="text-xs">Amount (Rs.) *</Label>
-            <Input type="number" min="0" className="h-8 text-sm" value={amount} onChange={(e) => setAmount(e.target.value)} />
-          </div>
-          <div className="space-y-1">
-            <Label className="text-xs">Method *</Label>
-            <Select value={method} onValueChange={setMethod}>
-              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {PAYMENT_METHODS.map((m) => (
-                  <SelectItem key={m} value={m} className="text-xs">{humanize(m)}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1">
-            <Label className="text-xs">Reference</Label>
-            <Input className="h-8 text-sm font-mono" value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Cheque / txn number" />
-          </div>
-        </div>
-        <DialogFooter className="gap-2">
-          <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => onOpenChange(false)} disabled={saving}>
-            Cancel
-          </Button>
-          <Button size="sm" className="h-8 text-xs" onClick={submit} disabled={saving}>
-            {saving ? "Saving..." : "Record payment"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 // ================= Existing purchase view =================
 
 export function PurchaseDetailsView({ params }: { params: Record<string, string> }) {
@@ -563,41 +494,53 @@ export function PurchaseDetailsView({ params }: { params: Record<string, string>
   const isNew = params.id === "new";
   const [receiveTarget, setReceiveTarget] = useState<ReceiveTarget | null>(null);
   const [receiveOpen, setReceiveOpen] = useState(false);
-  const [paymentOpen, setPaymentOpen] = useState(false);
-  const [cancelOpen, setCancelOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const { data, isLoading } = useQuery({
     queryKey: ["purchase", params.id],
-    queryFn: () => api.get<{ purchase: PurchaseDetail }>(`/api/purchase-details?id=${params.id}`),
+    queryFn: async () => toPurchaseDetail(await api.get<PurchaseOrderRecord>(`/api/purchase-orders/${params.id}`)),
     enabled: !isNew && !!params.id,
   });
 
-  const purchase = data?.purchase;
+  const purchase = data;
 
   const remaining = (item: PurchaseDetail["items"][number]) => item.quantity - item.receivedQty;
   const allReceived = !!purchase && purchase.items.length > 0 && purchase.items.every((i) => remaining(i) === 0);
   const canReceive =
-    !!purchase && !allReceived && !["CANCELLED", "COMPLETED"].includes(purchase.status);
-  const paidTotal = purchase?.payments?.reduce((s, p) => s + p.amount, 0) ?? 0;
+    !!purchase && !allReceived && !["CANCELLED", "CLOSED"].includes(purchase.status);
+  const paidTotal = purchase?.paidAmount ?? 0;
   const due = purchase ? Math.max(0, purchase.total - paidTotal) : 0;
 
   async function patchAction(body: Record<string, unknown>) {
-    const res = await api.patch<{ purchase: PurchaseDetail }>(`/api/purchase-details?id=${params.id}`, body);
+    const action = body.action;
+    let order = await api.get<PurchaseOrderRecord>(`/api/purchase-orders/${params.id}`);
+    if (action === "receive") {
+      const received = body.received as Record<string, number>;
+      const entries = Object.entries(received).filter(([, qty]) => qty > 0);
+      for (const [poItemId, qtyReceived] of entries) {
+        order = await api.post<PurchaseOrderRecord>(`/api/purchase-orders/${params.id}/receive`, {
+          poItemId,
+          qtyReceived,
+        });
+      }
+    } else if (action === "close") {
+      order = await api.post<PurchaseOrderRecord>(`/api/purchase-orders/${params.id}/close`, {});
+    } else {
+      throw new Error("This purchase action is not supported by the purchase-order API");
+    }
     qc.invalidateQueries({ queryKey: ["purchase", params.id] });
     qc.invalidateQueries({ queryKey: ["purchases"] });
+    qc.invalidateQueries({ queryKey: ["inventory"] });
     qc.invalidateQueries({ queryKey: ["products"] });
-    qc.invalidateQueries({ queryKey: ["motorcycles"] });
     qc.invalidateQueries({ queryKey: ["movements"] });
-    return res.purchase;
+    return toPurchaseDetail(order);
   }
 
   async function receiveItems(
-    received: Record<string, number>,
-    prices: Record<string, { costPrice: number; sellingPrice: number }>
+    received: Record<string, number>
   ) {
     try {
-      await patchAction({ action: "receive", received, prices: Object.keys(prices).length > 0 ? prices : undefined });
+      await patchAction({ action: "receive", received });
       toast.success("Stock updated");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to receive items");
@@ -626,32 +569,12 @@ export function PurchaseDetailsView({ params }: { params: Record<string, string>
   async function markCompleted() {
     setBusy(true);
     try {
-      await patchAction({ action: "receive", received: {}, complete: true });
-      toast.success("Purchase marked as completed");
+      await patchAction({ action: "close" });
+      toast.success("Purchase order closed");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to complete purchase");
     } finally {
       setBusy(false);
-    }
-  }
-
-  async function cancelPurchase() {
-    try {
-      await patchAction({ action: "cancel" });
-      toast.success("Purchase cancelled");
-      setCancelOpen(false);
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to cancel purchase");
-    }
-  }
-
-  async function recordPayment(amount: number, method: string, reference: string) {
-    try {
-      await patchAction({ action: "record-payment", amount, method, reference: reference || null });
-      toast.success("Payment recorded");
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to record payment");
-      throw e;
     }
   }
 
@@ -694,22 +617,7 @@ export function PurchaseDetailsView({ params }: { params: Record<string, string>
             )}
             {purchase.status === "RECEIVED" && (
               <Button variant="outline" size="sm" className="h-8 text-xs" onClick={markCompleted} disabled={busy}>
-                <PackageCheck className="h-3.5 w-3.5 mr-1.5" /> Mark Completed
-              </Button>
-            )}
-            {purchase.status !== "CANCELLED" && (
-              <Button size="sm" className="h-8 text-xs" onClick={() => setPaymentOpen(true)} disabled={due === 0 && paidTotal > 0}>
-                <Banknote className="h-3.5 w-3.5 mr-1.5" /> Record Payment
-              </Button>
-            )}
-            {canReceive && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 text-xs text-red-600 hover:text-red-700"
-                onClick={() => setCancelOpen(true)}
-              >
-                <X className="h-3.5 w-3.5 mr-1.5" /> Cancel
+                <PackageCheck className="h-3.5 w-3.5 mr-1.5" /> Close Order
               </Button>
             )}
           </>
@@ -738,26 +646,14 @@ export function PurchaseDetailsView({ params }: { params: Record<string, string>
           </CardContent>
         </Card>
         <Card className="border shadow-none">
-          <CardHeader className="pb-2"><CardTitle className="text-sm">Payments & Notes</CardTitle></CardHeader>
+          <CardHeader className="pb-2"><CardTitle className="text-sm">Notes</CardTitle></CardHeader>
           <CardContent className="text-xs space-y-2">
-            {(purchase.payments ?? []).length === 0 ? (
-              <p className="text-muted-foreground">No payments recorded.</p>
-            ) : (
-              <div className="max-h-24 overflow-y-auto space-y-1.5">
-                {(purchase.payments ?? []).map((pay) => (
-                  <div key={pay.id} className="flex items-center justify-between rounded border px-2 py-1">
-                    <span className="font-mono text-[11px]">{pay.number}</span>
-                    <span className="font-medium">{formatNPR(pay.amount)}</span>
-                    <span className="text-[11px] text-muted-foreground">{humanize(pay.method)} · {formatDate(pay.date)}</span>
-                  </div>
-                ))}
-              </div>
-            )}
             {purchase.notes && (
               <div className="rounded bg-amber-50 border border-amber-200 p-2 text-slate-700">
                 <span className="font-medium">Notes: </span>{purchase.notes}
               </div>
             )}
+            {!purchase.notes && <p className="text-muted-foreground">No notes.</p>}
           </CardContent>
         </Card>
       </div>
@@ -797,7 +693,7 @@ export function PurchaseDetailsView({ params }: { params: Record<string, string>
                   <TableCell className="text-right text-xs">{formatNPR(it.costPrice)}</TableCell>
                   <TableCell className="text-right text-xs font-medium">{formatNPR(it.total)}</TableCell>
                   <TableCell className="text-right">
-                    {rem > 0 && !["CANCELLED", "COMPLETED"].includes(purchase.status) && (
+                    {rem > 0 && !["CANCELLED", "CLOSED"].includes(purchase.status) && (
                       <Button
                         variant="outline"
                         size="sm"
@@ -807,8 +703,6 @@ export function PurchaseDetailsView({ params }: { params: Record<string, string>
                             itemId: it.id,
                             label,
                             remaining: rem,
-                            costPrice: String(it.costPrice),
-                            sellingPrice: String(it.sellingPrice),
                           });
                           setReceiveOpen(true);
                         }}
@@ -829,28 +723,15 @@ export function PurchaseDetailsView({ params }: { params: Record<string, string>
         </Table>
       </div>
 
-      <ReceiveDialog
-        open={receiveOpen}
-        target={receiveTarget}
-        purchaseNumber={purchase.number}
-        onOpenChange={setReceiveOpen}
-        onReceived={receiveItems}
-      />
-      <PaymentDialog
-        open={paymentOpen}
-        onOpenChange={setPaymentOpen}
-        due={due}
-        onSubmit={recordPayment}
-      />
-      <ConfirmDialog
-        open={cancelOpen}
-        onOpenChange={setCancelOpen}
-        title="Cancel this purchase?"
-        description={`${purchase.number} will be marked cancelled. Items already received remain in stock.`}
-        confirmLabel="Cancel purchase"
-        destructive
-        onConfirm={cancelPurchase}
-      />
+      {receiveOpen && receiveTarget && (
+        <ReceiveDialog
+          open
+          target={receiveTarget}
+          purchaseNumber={purchase.number}
+          onOpenChange={setReceiveOpen}
+          onReceived={receiveItems}
+        />
+      )}
     </div>
   );
 }

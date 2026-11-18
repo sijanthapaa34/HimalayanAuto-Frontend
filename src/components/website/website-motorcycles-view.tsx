@@ -6,8 +6,6 @@ import { useMemo, useState } from "react";
 import { Bike, Check, Eye, Globe2, Pencil, Search, Star } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { useAuth } from "@/lib/store";
-import { canManageWebsiteVisibility, canPublishWebsite } from "@/lib/permissions";
 import { formatNPR } from "@/lib/format";
 import type { WebsiteMotorcycle } from "@/lib/types";
 import {
@@ -49,10 +47,6 @@ import {
 } from "@/components/ui/table";
 
 export function WebsiteMotorcyclesView() {
-  const user = useAuth((s) => s.user);
-  const canVisibility = canManageWebsiteVisibility(user);
-  const canPublish = canPublishWebsite(user);
-
   const [searchTerm, setSearchTerm] = useState("");
   const search = useDebouncedValue(searchTerm.trim(), 300);
   const [status, setStatus] = useState("all");
@@ -240,8 +234,6 @@ export function WebsiteMotorcyclesView() {
                           ? `Remove ${m.brand} ${m.model} from featured`
                           : `Feature ${m.brand} ${m.model} on homepage`
                       }
-                      title={canPublish ? undefined : "Not authorized"}
-                      disabled={!canPublish}
                       onClick={() => toggleFeatured(m)}
                     >
                       <Star
@@ -258,8 +250,7 @@ export function WebsiteMotorcyclesView() {
                         variant="ghost"
                         size="sm"
                         className="h-7 text-xs"
-                        disabled={!canVisibility || update.isPending}
-                        title={canVisibility ? undefined : "Not authorized"}
+                        disabled={update.isPending}
                         onClick={() => (m.websiteStatus === "PUBLISHED" ? setUnpublishing(m) : publish(m))}
                       >
                         {m.websiteStatus === "PUBLISHED" ? "Unpublish" : "Publish"}
@@ -269,8 +260,6 @@ export function WebsiteMotorcyclesView() {
                         size="icon"
                         className="h-7 w-7"
                         aria-label={`Edit website listing for ${m.brand} ${m.model}`}
-                        disabled={!canVisibility}
-                        title={canVisibility ? undefined : "Not authorized"}
                         onClick={() => setEditing(m)}
                       >
                         <Pencil className="h-3.5 w-3.5" />

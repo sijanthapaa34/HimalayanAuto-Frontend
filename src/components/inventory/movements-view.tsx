@@ -2,13 +2,15 @@
 
 // Stock movement ledger + manual stock adjustment dialog.
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { api, qs } from "@/lib/api";
 import { formatDateTime, humanize } from "@/lib/format";
 import type { InventoryMovement, Product } from "@/lib/types";
+import { pageItems, pageTotal, type PagedList } from "@/lib/pagination";
 import { DataTable } from "@/components/shared/data-table";
 import { PageHeader } from "@/components/shared/page-header";
+import { StatCard } from "@/components/shared/stat-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -29,6 +31,7 @@ import {
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
+  ClipboardList,
   SlidersHorizontal,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -42,6 +45,15 @@ const MOVEMENT_TYPES = [
   "ADJUST_OUT",
   "RETURN_IN",
 ];
+
+interface MovementStatistics {
+  total: number;
+  incoming: number;
+  outgoing: number;
+  adjustments: number;
+}
+
+const PAGE_SIZE = 15;
 
 function typeBadge(type: string) {
   const incoming = type.endsWith("_IN");
@@ -74,19 +86,10 @@ export function StockAdjustDialog({
   onSaved?: () => void;
 }) {
   const qc = useQueryClient();
-  const [selected, setSelected] = useState<Product | null>(null);
+  const [selected, setSelected] = useState<Product | null>(product ?? null);
   const [qty, setQty] = useState("");
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
-
-  // reset when opened
-  useMemo(() => {
-    if (open) {
-      setSelected(product ?? null);
-      setQty("");
-      setReason("");
-    }
-  }, [open, product?.id]);
 
   const active = product ?? selected;
   const n = Math.trunc(Number(qty));
@@ -102,9 +105,10 @@ export function StockAdjustDialog({
 
     setSaving(true);
     try {
-      await api.post("/api/movements", {
-        productId: active.id,
-        quantity: n,
+      await api.post("/api/stock-movements", {
+        itemId: active.id,
+        movementType: n > 0 ? "ADJUST" : "ISSUE",
+        qty: Math.abs(n),
         reason: reason.trim(),
       });
       toast.success(`Stock adjusted: ${n > 0 ? "+" : ""}${n} ${active.unit} for ${active.name}`);
@@ -184,16 +188,29 @@ export function StockAdjustDialog({
 export function MovementsView() {
   const [typeFilter, setTypeFilter] = useState("all");
   const [adjustOpen, setAdjustOpen] = useState(false);
+  const [page, setPage] = useState(0);
+  const [search, setSearch] = useState("");
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["movements"],
-    queryFn: () => api.get<{ items: InventoryMovement[] }>("/api/movements?limit=500"),
+  const { data, isLoading, isError: listFailed, error: listError } = useQuery({
+    queryKey: ["movements", page, typeFilter, search],
+    queryFn: () =>
+      api.get<PagedList<InventoryMovement>>(
+        `/api/movements${qs({
+          type: typeFilter === "all" ? undefined : typeFilter,
+          search: search.trim(),
+          page,
+          size: PAGE_SIZE,
+        })}`
+      ),
   });
 
-  const items = useMemo(
-    () => (data?.items ?? []).filter((m) => typeFilter === "all" || m.type === typeFilter),
-    [data, typeFilter]
-  );
+  const { data: stats, isError: statsFailed, error: statsError } = useQuery({
+    queryKey: ["movements", "statistics"],
+    queryFn: () => api.get<MovementStatistics>("/api/movements/statistics"),
+  });
+
+  const items = pageItems(data);
+  const totalItems = pageTotal(data);
 
   return (
     <div>
@@ -206,6 +223,24 @@ export function MovementsView() {
           </Button>
         }
       />
+
+      {statsFailed && (
+        <p role="alert" className="mb-3 text-xs text-red-600">
+          Could not load movement statistics{statsError instanceof Error ? `: ${statsError.message}` : "."}
+        </p>
+      )}
+      {listFailed && (
+        <p role="alert" className="mb-3 text-xs text-red-600">
+          Could not load stock movements{listError instanceof Error ? `: ${listError.message}` : "."}
+        </p>
+      )}
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+        <StatCard label="Total Movements" value={stats?.total ?? "—"} icon={ClipboardList} />
+        <StatCard label="Incoming" value={stats?.incoming ?? "—"} icon={ArrowDownToLine} tone="success" />
+        <StatCard label="Outgoing" value={stats?.outgoing ?? "—"} icon={ArrowUpFromLine} tone="warning" />
+        <StatCard label="Adjustments" value={stats?.adjustments ?? "—"} icon={SlidersHorizontal} tone="brand" />
+      </div>
 
       <DataTable
         columns={[
@@ -239,16 +274,23 @@ export function MovementsView() {
         rows={items}
         loading={isLoading}
         searchable
+        searchValue={search}
+        onSearchChange={(value) => { setSearch(value); setPage(0); }}
         searchPlaceholder="Search product, reference or reason..."
-        pageSize={15}
-        emptyMessage="No stock movements recorded yet"
+        pageSize={PAGE_SIZE}
+        serverPagination={{ page, pageSize: PAGE_SIZE, totalItems, onPageChange: setPage }}
+        emptyMessage={
+          totalItems === 0 && (search.trim() !== "" || typeFilter !== "all")
+            ? "No movements match the current filters"
+            : "No stock movements recorded yet"
+        }
         emptyAction={
           <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => setAdjustOpen(true)}>
             <SlidersHorizontal className="h-3.5 w-3.5 mr-1.5" /> Record an adjustment
           </Button>
         }
         toolbar={
-          <Select value={typeFilter} onValueChange={setTypeFilter}>
+          <Select value={typeFilter} onValueChange={(value) => { setTypeFilter(value); setPage(0); }}>
             <SelectTrigger className="h-8 w-44 text-xs"><SelectValue placeholder="Type" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all" className="text-xs">All movement types</SelectItem>
@@ -260,7 +302,7 @@ export function MovementsView() {
         }
       />
 
-      <StockAdjustDialog open={adjustOpen} onOpenChange={setAdjustOpen} />
+      {adjustOpen && <StockAdjustDialog open onOpenChange={setAdjustOpen} />}
     </div>
   );
 }

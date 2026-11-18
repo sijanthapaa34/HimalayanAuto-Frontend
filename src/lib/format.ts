@@ -1,4 +1,4 @@
-// Formatting helpers for CF Motor
+// Formatting helpers for Himalayan Auto Nexus
 
 export function formatNPR(amount: number | null | undefined): string {
   const n = typeof amount === "number" && isFinite(amount) ? amount : 0;

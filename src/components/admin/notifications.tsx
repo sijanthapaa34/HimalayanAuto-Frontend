@@ -4,8 +4,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { useAuth, useNav } from "@/lib/store";
-import { canAccessView } from "@/lib/permissions";
+import { useNav } from "@/lib/store";
 import { timeAgo, humanize } from "@/lib/format";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -111,7 +110,6 @@ function targetFor(n: AppNotification): { view: string; id: string } | null {
 
 export function NotificationsView() {
   const navigate = useNav((s) => s.navigate);
-  const user = useAuth((s) => s.user);
   const qc = useQueryClient();
   const [typeFilter, setTypeFilter] = useState<string>("ALL");
   const [unreadOnly, setUnreadOnly] = useState(false);
@@ -146,7 +144,7 @@ export function NotificationsView() {
   const open = (n: AppNotification) => {
     if (!n.read) markOne.mutate(n.id);
     const target = targetFor(n);
-    if (target && canAccessView(user, target.view)) {
+    if (target) {
       navigate(target.view as never, { id: target.id });
     }
   };

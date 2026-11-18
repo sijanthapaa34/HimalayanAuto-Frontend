@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, qs } from "@/lib/api";
-import { useAuth } from "@/lib/store";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { ImagePlaceholder } from "@/components/shared/image-placeholder";
@@ -11,9 +10,10 @@ import { CustomerPicker } from "@/components/shared/customer-picker";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { formatNPR, productFinalPrice, stockStatus } from "@/lib/format";
-import { can } from "@/lib/permissions";
 import { PAYMENT_METHODS } from "@/lib/types";
-import type { Product, Motorcycle, Customer, Sale } from "@/lib/types";
+import type { Product, Motorcycle, Customer, Sale, SaleItem, InventoryItemRecord } from "@/lib/types";
+import { toProduct } from "@/lib/inventory";
+import { pageItems, type PagedList } from "@/lib/pagination";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -50,11 +50,48 @@ interface CartLine {
   isMotorcycle: boolean;
 }
 
+interface CheckoutRequest {
+  customerId: string;
+  items: Array<{
+    inventoryItemId?: string;
+    motorcycleId?: string;
+    description: string;
+    itemSku?: string;
+    qty: number;
+    unitPrice: number;
+    lineDiscount: number;
+  }>;
+  paymentMethod: string;
+  amountPaid: number;
+}
+
+interface CheckoutApiSale {
+  id: string;
+  invoiceNo: string;
+  customerId: string;
+  customerName: string;
+  subtotal: number;
+  discount: number;
+  vatAmount: number;
+  grandTotal: number;
+  paidAmount: number;
+  status: string;
+  createdAt: string;
+  invoicedAt?: string | null;
+}
+
+interface CheckoutApiResponse {
+  sale: CheckoutApiSale;
+}
+
+function backendPaymentMethod(method: string) {
+  if (method === "CARD") return "BANK_TRANSFER";
+  if (method === "QR_WALLET") return "FONEPAY";
+  return method;
+}
+
 export function POSView() {
-  const user = useAuth((s) => s.user);
   const qc = useQueryClient();
-  const canDiscount = can(user, "apply_discount");
-  const isAdmin = user?.role === "ADMIN";
 
   // ------- catalog state -------
   const [category, setCategory] = useState<"PART" | "ACCESSORY" | "MOTORCYCLE">("PART");
@@ -75,8 +112,13 @@ export function POSView() {
   const productsQuery = useQuery({
     queryKey: ["pos-products", category, search],
     queryFn: () =>
-      api.get<{ items: Product[] }>(
-        `/api/products${qs({ category: category === "MOTORCYCLE" ? "PART" : category, status: "ACTIVE", search })}`
+      api.get<PagedList<InventoryItemRecord>>(
+        `/api/inventory${qs({
+          itemType: category === "PART" ? "SPARE_PART" : "ACCESSORY",
+          search,
+          page: 0,
+          size: 100,
+        })}`
       ),
     enabled: category !== "MOTORCYCLE",
     retry: 1,
@@ -95,7 +137,7 @@ export function POSView() {
     retry: 1,
   });
 
-  const products = productsQuery.data?.items ?? [];
+  const products = pageItems(productsQuery.data).map(toProduct);
   const bikes = bikesQuery.data?.items ?? [];
   const loadingCatalog =
     category === "MOTORCYCLE" ? bikesQuery.isLoading : productsQuery.isLoading;
@@ -204,8 +246,42 @@ export function POSView() {
 
   // ------- submit -------
   const submit = useMutation({
-    mutationFn: (payload: Record<string, unknown>) =>
-      api.post<{ sale: SaleWithDetails; pendingApproval: boolean }>("/api/sales", payload),
+    mutationFn: async (payload: CheckoutRequest) => {
+      const response = await api.post<CheckoutApiResponse>("/api/sales/checkout", payload);
+      const sale = response.sale;
+      const saleItems: SaleItem[] = cart.map((line) => ({
+        id: line.key,
+        saleId: sale.id,
+        productId: line.productId ?? null,
+        motorcycleId: line.motorcycleId ?? null,
+        name: line.name,
+        sku: line.sku ?? null,
+        quantity: line.qty,
+        unitPrice: line.unitPrice,
+        discount: line.discount,
+        total: line.qty * line.unitPrice - line.discount,
+      }));
+      const preview: SaleWithDetails = {
+        id: sale.id,
+        number: sale.invoiceNo,
+        customerId: sale.customerId,
+        customer,
+        customerName: sale.customerName,
+        type: "SALE",
+        date: sale.invoicedAt ?? sale.createdAt,
+        subtotal: sale.subtotal,
+        discountTotal: sale.discount,
+        taxPercent: 13,
+        taxAmount: sale.vatAmount,
+        total: sale.grandTotal,
+        paidAmount: sale.paidAmount,
+        paymentStatus: sale.status === "PAID" ? "PAID" : sale.paidAmount > 0 ? "PARTIAL" : "UNPAID",
+        status: sale.status,
+        items: saleItems,
+        createdAt: sale.createdAt,
+      };
+      return { sale: preview, pendingApproval: false };
+    },
     onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ["pos-products"] });
       qc.invalidateQueries({ queryKey: ["pos-motorcycles"] });
@@ -230,18 +306,23 @@ export function POSView() {
   });
 
   function doSubmit() {
+    if (!customer) {
+      toast.error("Select a customer before completing the sale");
+      return;
+    }
     submit.mutate({
-      customerId: customer?.id ?? undefined,
+      customerId: customer.id,
       items: cart.map((l) => ({
-        productId: l.productId,
+        inventoryItemId: l.productId,
         motorcycleId: l.motorcycleId,
-        quantity: l.qty,
+        description: l.name,
+        itemSku: l.sku,
+        qty: l.qty,
         unitPrice: l.unitPrice,
-        discount: l.discount,
+        lineDiscount: l.discount,
       })),
-      paymentMethod,
-      amountPaid: paidNum > 0 ? paidNum : undefined,
-      taxPercent: taxPct,
+      paymentMethod: backendPaymentMethod(paymentMethod),
+      amountPaid: paidCapped,
     });
   }
 
@@ -438,20 +519,18 @@ export function POSView() {
                     </div>
                     <div className="mt-1 flex items-center justify-between gap-2">
                       <span className="text-[10px] text-muted-foreground">@ {formatNPR(l.unitPrice)}</span>
-                      {canDiscount && (
-                        <div className="flex items-center gap-1">
-                          <span className="text-[10px] text-muted-foreground">Disc</span>
-                          <Input
-                            type="number"
-                            min={0}
-                            max={l.qty * l.unitPrice}
-                            value={l.discount ? l.discount : ""}
-                            onChange={(e) => setLineDiscount(l.key, Number(e.target.value))}
-                            placeholder="0"
-                            className="h-6 w-20 text-[11px] text-right bg-white"
-                          />
-                        </div>
-                      )}
+                      <div className="flex items-center gap-1">
+                        <span className="text-[10px] text-muted-foreground">Disc</span>
+                        <Input
+                          type="number"
+                          min={0}
+                          max={l.qty * l.unitPrice}
+                          value={l.discount ? l.discount : ""}
+                          onChange={(e) => setLineDiscount(l.key, Number(e.target.value))}
+                          placeholder="0"
+                          className="h-6 w-20 text-[11px] text-right bg-white"
+                        />
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -480,7 +559,6 @@ export function POSView() {
                   max={100}
                   value={taxPercent}
                   onChange={(e) => setTaxOverride(e.target.value)}
-                  disabled={!isAdmin}
                   className="h-6 w-16 text-[11px] text-right bg-white"
                 />
               </div>
@@ -495,7 +573,7 @@ export function POSView() {
             {/* Customer */}
             <div className="space-y-1">
               <p className="text-[10px] font-semibold uppercase text-muted-foreground tracking-wide">Customer</p>
-              <CustomerPicker value={customer} onChange={setCustomer} allowWalkIn allowCreate />
+              <CustomerPicker value={customer} onChange={setCustomer} allowCreate />
             </div>
 
             {/* Payment */}
@@ -560,11 +638,9 @@ export function POSView() {
               )}
               {submit.isPending ? "Processing..." : `Complete Sale — ${formatNPR(grandTotal)}`}
             </Button>
-            {!isAdmin && (
-              <p className="text-[10px] text-muted-foreground text-center">
-                Discounts above the allowed limit go to Admin for approval. Stock deducts only when the sale completes.
-              </p>
-            )}
+            <p className="text-[10px] text-muted-foreground text-center">
+              Discounts above the allowed limit go to Admin for approval. Stock deducts only when the sale completes.
+            </p>
           </CardContent>
         </Card>
       </div>

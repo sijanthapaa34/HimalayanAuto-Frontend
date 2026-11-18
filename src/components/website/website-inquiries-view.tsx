@@ -93,7 +93,6 @@ function interestLabel(i: WebsiteInquiry): string {
 
 export function WebsiteInquiriesView() {
   const user = useAuth((s) => s.user);
-  const isAdmin = user?.role === "ADMIN";
 
   const [searchTerm, setSearchTerm] = useState("");
   const search = useDebouncedValue(searchTerm.trim(), 300);
@@ -262,7 +261,6 @@ export function WebsiteInquiriesView() {
       <InquiryDetailDialog
         open={!!selected}
         inquiry={selected}
-        isAdmin={isAdmin}
         userName={user?.name ?? ""}
         onOpenChange={(o) => !o && setSelected(null)}
       />
@@ -274,7 +272,6 @@ export function WebsiteInquiriesView() {
 function InquiryDetailDialog(props: {
   open: boolean;
   inquiry: WebsiteInquiry | null;
-  isAdmin: boolean;
   userName: string;
   onOpenChange: (o: boolean) => void;
 }) {
@@ -285,13 +282,11 @@ function InquiryDetailDialog(props: {
 function InquiryDetailDialogInner({
   open,
   inquiry,
-  isAdmin,
   userName,
   onOpenChange,
 }: {
   open: boolean;
   inquiry: WebsiteInquiry | null;
-  isAdmin: boolean;
   userName: string;
   onOpenChange: (o: boolean) => void;
 }) {
@@ -411,18 +406,16 @@ function InquiryDetailDialogInner({
           </div>
         </div>
 
-        {isAdmin && (
-          <div className="flex justify-end border-t pt-3">
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-8 text-xs text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700"
-              onClick={() => setConfirmDelete(true)}
-            >
-              <Trash2 className="h-3.5 w-3.5 mr-1.5" /> Delete inquiry
-            </Button>
-          </div>
-        )}
+        <div className="flex justify-end border-t pt-3">
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 text-xs text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700"
+            onClick={() => setConfirmDelete(true)}
+          >
+            <Trash2 className="h-3.5 w-3.5 mr-1.5" /> Delete inquiry
+          </Button>
+        </div>
 
         <ConfirmDialog
           open={confirmDelete}

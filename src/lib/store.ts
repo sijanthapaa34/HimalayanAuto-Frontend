@@ -3,7 +3,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { AuthTokens, AuthUser, NavState, ViewKey } from "./types";
-import { canAccessView } from "./permissions";
 
 interface AuthSlice {
   user: AuthUser | null;
@@ -49,12 +48,6 @@ export const useNav = create<NavSlice>()((set, get) => ({
   view: "dashboard",
   params: {},
   navigate: (view, params = {}) => {
-    const user = useAuth.getState().user;
-    if (user && !canAccessView(user, view)) {
-      // silently redirect to dashboard if unauthorized
-      set({ view: "dashboard", params: {} });
-      return;
-    }
     set({ view, params });
     if (typeof window !== "undefined") window.scrollTo({ top: 0 });
   },

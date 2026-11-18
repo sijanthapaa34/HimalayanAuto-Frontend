@@ -19,7 +19,7 @@ import { Store, CalendarClock, Percent, ReceiptText, Zap, Save } from "lucide-re
 type SettingsMap = Record<string, string>;
 
 const DEFAULTS: SettingsMap = {
-  shop_name: "CF Motor",
+  shop_name: "Himalayan Auto Nexus",
   shop_address: "",
   shop_phone: "",
   jobcard_gen_enabled: "false",

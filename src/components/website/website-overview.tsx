@@ -5,8 +5,7 @@
 import { Image as ImageIcon, LayoutTemplate, MessageSquare, MonitorPlay, Package, Star, Bike } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { useAuth, useNav } from "@/lib/store";
-import { canPublishWebsite } from "@/lib/permissions";
+import { useNav } from "@/lib/store";
 import { formatNPR, timeAgo } from "@/lib/format";
 import type { WebsiteInquiry } from "@/lib/types";
 import {
@@ -34,9 +33,7 @@ const TYPE_LABELS: Record<string, string> = {
 };
 
 export function WebsiteOverviewView() {
-  const user = useAuth((s) => s.user);
   const navigate = useNav((s) => s.navigate);
-  const canPublish = canPublishWebsite(user);
 
   const overviewQ = useWebsiteOverview();
   const settingsQ = useWebsiteSettings();
@@ -62,12 +59,8 @@ export function WebsiteOverviewView() {
     { label: "Motorcycle Listings", icon: Bike, view: "website-motorcycles" },
     { label: "Parts on Website", icon: Package, view: "website-products" },
     { label: "Inquiries", icon: MessageSquare, view: "website-inquiries" },
-    ...(user?.role === "ADMIN"
-      ? ([
-          { label: "Homepage & Banners", icon: LayoutTemplate, view: "website-homepage" },
-          { label: "Preview Website", icon: MonitorPlay, view: "website-preview" },
-        ] as { label: string; icon: typeof Bike; view: ViewKey }[])
-      : []),
+    { label: "Homepage & Banners", icon: LayoutTemplate, view: "website-homepage" },
+    { label: "Preview Website", icon: MonitorPlay, view: "website-preview" },
   ];
 
   return (
@@ -120,8 +113,7 @@ export function WebsiteOverviewView() {
                   </div>
                   <Switch
                     checked={sitePublished}
-                    disabled={!canPublish || updateSettings.isPending}
-                    title={canPublish ? undefined : "Not authorized"}
+                    disabled={updateSettings.isPending}
                     aria-label="Toggle website published"
                     onCheckedChange={togglePublished}
                   />

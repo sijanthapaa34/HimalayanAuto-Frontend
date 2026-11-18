@@ -9,9 +9,9 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "CF Motor — Garage, Service, Sales & Inventory Management",
+  title: "Himalayan Auto Nexus — Garage, Service, Sales & Inventory Management",
   description:
-    "Internal management system for CF Motor motorcycle showroom and service center, Buddha Chowk, Pokhara, Nepal.",
+    "Internal management system for Himalayan Auto Nexus motorcycle showroom and service center, Buddha Chowk, Pokhara, Nepal.",
   icons: {
     icon: "/logo.svg",
   },

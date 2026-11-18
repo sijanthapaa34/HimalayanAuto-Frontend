@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, qs } from "@/lib/api";
-import { useNav, useAuth } from "@/lib/store";
+import { useNav } from "@/lib/store";
 import { DataTable } from "@/components/shared/data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { PageHeader } from "@/components/shared/page-header";
@@ -30,8 +30,6 @@ type GeneratedFilter = "" | "1" | "0";
 
 export function JobCardsView() {
   const navigate = useNav((s) => s.navigate);
-  const user = useAuth((s) => s.user);
-  const canManage = user?.role === "ADMIN" || user?.role === "SERVICE";
 
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -58,7 +56,6 @@ export function JobCardsView() {
   const { data: techData } = useQuery({
     queryKey: ["technicians"],
     queryFn: () => api.get<{ items: { id: string; name: string; role: string }[] }>("/api/technicians"),
-    enabled: canManage,
     retry: false,
   });
   const technicians = useMemo(() => techData?.items ?? [], [techData]);
@@ -71,15 +68,13 @@ export function JobCardsView() {
         title="Job Cards"
         description="Workshop job card register — every service visit on record"
         actions={
-          canManage && (
-            <Button
-              size="sm"
-              className="h-8 text-xs bg-orange-600 hover:bg-orange-700 text-white"
-              onClick={() => navigate("jobcard-details", { id: "new" })}
-            >
-              <FilePlus2 className="h-3.5 w-3.5 mr-1.5" /> Create Job Card
-            </Button>
-          )
+          <Button
+            size="sm"
+            className="h-8 text-xs bg-orange-600 hover:bg-orange-700 text-white"
+            onClick={() => navigate("jobcard-details", { id: "new" })}
+          >
+            <FilePlus2 className="h-3.5 w-3.5 mr-1.5" /> Create Job Card
+          </Button>
         }
       />
 
@@ -107,8 +102,7 @@ export function JobCardsView() {
             ))}
           </SelectContent>
         </Select>
-        {canManage && (
-          <Select value={technicianId} onValueChange={setTechnicianId}>
+        <Select value={technicianId} onValueChange={setTechnicianId}>
             <SelectTrigger className="h-8 w-44 text-xs">
               <SelectValue placeholder="All technicians" />
             </SelectTrigger>
@@ -120,8 +114,7 @@ export function JobCardsView() {
                 </SelectItem>
               ))}
             </SelectContent>
-          </Select>
-        )}
+        </Select>
         <div className="flex items-center rounded-md border overflow-hidden h-8">
           {(
             [
@@ -203,11 +196,9 @@ export function JobCardsView() {
         pageSize={12}
         emptyMessage="No job cards match the current filters"
         emptyAction={
-          canManage ? (
-            <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => navigate("jobcard-details", { id: "new" })}>
-              <FilePlus2 className="h-3.5 w-3.5 mr-1.5" /> Create job card
-            </Button>
-          ) : undefined
+          <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => navigate("jobcard-details", { id: "new" })}>
+            <FilePlus2 className="h-3.5 w-3.5 mr-1.5" /> Create job card
+          </Button>
         }
         onRowClick={(j) => navigate("jobcard-details", { id: j.id })}
       />

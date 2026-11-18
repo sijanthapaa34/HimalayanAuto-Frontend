@@ -36,7 +36,7 @@ export function InvoiceDocument({
   const fetched = useShopSettings();
   const cfg = settings ?? fetched;
 
-  const shopName = cfg.shop_name || "CF Motor";
+  const shopName = cfg.shop_name || "Himalayan Auto Nexus";
   const shopAddress = cfg.shop_address || "Buddha Chowk, Pokhara, Nepal";
   const shopPhone = cfg.shop_phone || "061-560888";
   const footer = cfg.invoice_footer || "Thank you for your business!";

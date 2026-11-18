@@ -1,12 +1,10 @@
 "use client";
 
-// Homepage & Banners (ADMIN) — hero banners, featured motorcycles and HOME promotional sections.
+// Homepage & Banners — hero banners, featured motorcycles and HOME promotional sections.
 
 import { useState } from "react";
 import { Image as ImageIcon, LayoutTemplate, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { useAuth } from "@/lib/store";
-import { canPublishWebsite } from "@/lib/permissions";
 import { formatNPR } from "@/lib/format";
 import type { WebsiteBanner, WebsiteSection } from "@/lib/types";
 import {
@@ -46,9 +44,6 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export function WebsiteHomepageView() {
-  const user = useAuth((s) => s.user);
-  const canPublish = canPublishWebsite(user);
-
   const bannersQ = useBanners();
   const featuredQ = useWebsiteMotorcycles({ featured: true });
   const sectionsQ = useSections("HOME");
@@ -71,8 +66,6 @@ export function WebsiteHomepageView() {
   const banners = [...(bannersQ.data?.items ?? [])].sort((a, b) => a.sortOrder - b.sortOrder);
   const featured = featuredQ.data?.items ?? [];
   const homeSections = [...(sectionsQ.data?.items ?? [])].sort((a, b) => a.sortOrder - b.sortOrder);
-
-  const notAuthorized = canPublish ? undefined : "Not authorized";
 
   function toggleSectionPublished(s: WebsiteSection, published: boolean) {
     saveSection.mutate(
@@ -104,8 +97,6 @@ export function WebsiteHomepageView() {
             <Button
               size="sm"
               className="h-8 text-xs"
-              disabled={!canPublish}
-              title={notAuthorized}
               onClick={() => setBannerDialog({ open: true, banner: null })}
             >
               <Plus className="h-3.5 w-3.5 mr-1.5" /> Add Banner
@@ -121,16 +112,14 @@ export function WebsiteHomepageView() {
               title="No hero banners yet"
               description="Add a banner with a headline and image to greet website visitors."
               action={
-                canPublish ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-8 text-xs"
-                    onClick={() => setBannerDialog({ open: true, banner: null })}
-                  >
-                    <Plus className="h-3.5 w-3.5 mr-1.5" /> Add first banner
-                  </Button>
-                ) : undefined
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 text-xs"
+                  onClick={() => setBannerDialog({ open: true, banner: null })}
+                >
+                  <Plus className="h-3.5 w-3.5 mr-1.5" /> Add first banner
+                </Button>
               }
             />
           ) : (
@@ -154,8 +143,7 @@ export function WebsiteHomepageView() {
                   )}
                   <Switch
                     checked={b.active}
-                    disabled={!canPublish || saveBanner.isPending}
-                    title={notAuthorized}
+                    disabled={saveBanner.isPending}
                     aria-label={`Toggle banner ${b.title}`}
                     onCheckedChange={(v) =>
                       saveBanner.mutate(
@@ -172,8 +160,6 @@ export function WebsiteHomepageView() {
                     size="icon"
                     className="h-7 w-7 shrink-0"
                     aria-label={`Edit banner ${b.title}`}
-                    disabled={!canPublish}
-                    title={notAuthorized}
                     onClick={() => setBannerDialog({ open: true, banner: b })}
                   >
                     <Pencil className="h-3.5 w-3.5" />
@@ -183,8 +169,6 @@ export function WebsiteHomepageView() {
                     size="icon"
                     className="h-7 w-7 shrink-0 text-slate-400 hover:text-red-600"
                     aria-label={`Delete banner ${b.title}`}
-                    disabled={!canPublish}
-                    title={notAuthorized}
                     onClick={() => setDeletingBanner(b)}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -236,8 +220,7 @@ export function WebsiteHomepageView() {
                         size="icon"
                         className="h-6 w-6"
                         aria-label={`Unfeature ${m.brand} ${m.model}`}
-                        disabled={!canPublish || updateBike.isPending}
-                        title={notAuthorized}
+                        disabled={updateBike.isPending}
                         onClick={() =>
                           updateBike.mutate(
                             { id: m.id, websiteFeatured: false },
@@ -294,8 +277,6 @@ export function WebsiteHomepageView() {
                         size="icon"
                         className="h-7 w-7"
                         aria-label={`Edit section ${s.title}`}
-                        disabled={!canPublish}
-                        title={notAuthorized}
                         onClick={() => setSectionDialog({ open: true, section: s })}
                       >
                         <Pencil className="h-3.5 w-3.5" />
@@ -312,8 +293,7 @@ export function WebsiteHomepageView() {
                     <div className="flex items-center gap-1.5 shrink-0">
                       <Switch
                         checked={s.published}
-                        disabled={!canPublish || saveSection.isPending}
-                        title={notAuthorized}
+                        disabled={saveSection.isPending}
                         aria-label={`Toggle section ${s.title}`}
                         onCheckedChange={(v) => toggleSectionPublished(s, v)}
                       />

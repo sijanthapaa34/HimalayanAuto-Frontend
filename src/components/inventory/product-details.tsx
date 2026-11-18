@@ -5,8 +5,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { useNav, useAuth } from "@/lib/store";
-import { can, canViewCost } from "@/lib/permissions";
+import { useNav } from "@/lib/store";
 import { formatNPR, formatDate, formatDateTime, productFinalPrice, stockStatus, humanize } from "@/lib/format";
 import type { Product, InventoryMovement } from "@/lib/types";
 import { PageHeader } from "@/components/shared/page-header";
@@ -57,8 +56,6 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 export function ProductDetailsView({ params }: { params: Record<string, string> }) {
   const navigate = useNav((s) => s.navigate);
-  const user = useAuth((s) => s.user);
-  const seeCost = canViewCost(user);
   const qc = useQueryClient();
 
   const [editOpen, setEditOpen] = useState(false);
@@ -142,17 +139,13 @@ export function ProductDetailsView({ params }: { params: Record<string, string> 
         onBack={() => navigate("inventory")}
         actions={
           <>
-            {can(user, "adjust_stock") && (
-              <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => setAdjustOpen(true)}>
-                <ScanLine className="h-3.5 w-3.5 mr-1.5" /> Adjust Stock
-              </Button>
-            )}
-            {(user?.role === "ADMIN" || user?.role === "SERVICE") && (
-              <Button size="sm" className="h-8 text-xs" onClick={() => setEditOpen(true)}>
-                <Pencil className="h-3.5 w-3.5 mr-1.5" /> Edit
-              </Button>
-            )}
-            {user?.role === "ADMIN" && p.status !== "ARCHIVED" && (
+            <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => setAdjustOpen(true)}>
+              <ScanLine className="h-3.5 w-3.5 mr-1.5" /> Adjust Stock
+            </Button>
+            <Button size="sm" className="h-8 text-xs" onClick={() => setEditOpen(true)}>
+              <Pencil className="h-3.5 w-3.5 mr-1.5" /> Edit
+            </Button>
+            {p.status !== "ARCHIVED" && (
               <Button variant="outline" size="sm" className="h-8 text-xs text-red-600 hover:text-red-700" onClick={() => setArchiveOpen(true)}>
                 <Archive className="h-3.5 w-3.5 mr-1.5" /> Archive
               </Button>
@@ -171,6 +164,9 @@ export function ProductDetailsView({ params }: { params: Record<string, string> 
             <Field label="Category">{humanize(p.category)}</Field>
             <Field label="Sub-category">{p.subCategory ?? "—"}</Field>
             <Field label="Brand">{p.brand ?? "—"}</Field>
+            <Field label="Size">{p.size ?? "—"}</Field>
+            <Field label="Material">{p.material ?? "—"}</Field>
+            <Field label="Warranty">{p.warrantyMonths != null ? `${p.warrantyMonths} months` : "—"}</Field>
             <Field label="Unit">{p.unit}</Field>
             <Field label="Barcode"><span className="font-mono">{p.barcode ?? "—"}</span></Field>
             <Field label="Supplier">{p.supplier?.name ?? "—"}</Field>
@@ -223,16 +219,13 @@ export function ProductDetailsView({ params }: { params: Record<string, string> 
             )}
             <Separator />
             <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-              {seeCost && <Field label="Cost price">{formatNPR(p.costPrice)}</Field>}
+              <Field label="Cost price">{formatNPR(p.costPrice)}</Field>
               <Field label="Min selling price">{p.minSellingPrice != null ? formatNPR(p.minSellingPrice) : "—"}</Field>
-              {seeCost && <Field label="Profit / unit">
+              <Field label="Profit / unit">
                 <span className={profit >= 0 ? "text-emerald-700" : "text-red-600"}>{formatNPR(profit)}</span>
-              </Field>}
-              {seeCost && <Field label="Margin">{margin.toFixed(1)}%</Field>}
+              </Field>
+              <Field label="Margin">{margin.toFixed(1)}%</Field>
             </div>
-            {!seeCost && (
-              <p className="text-[11px] text-muted-foreground">Cost and profit figures are hidden for your role.</p>
-            )}
           </CardContent>
         </Card>
 
@@ -255,14 +248,12 @@ export function ProductDetailsView({ params }: { params: Record<string, string> 
             <div className="grid grid-cols-2 gap-x-4 gap-y-3">
               <Field label="Min stock (alert)">{p.minStock} {p.unit}</Field>
               <Field label="Shelf location">{p.location ?? "—"}</Field>
-              {seeCost && <Field label="Stock value (cost)">{formatNPR(p.stock * p.costPrice)}</Field>}
-              {seeCost && <Field label="Retail value">{formatNPR(p.stock * finalPrice)}</Field>}
+              <Field label="Stock value (cost)">{formatNPR(p.stock * p.costPrice)}</Field>
+              <Field label="Retail value">{formatNPR(p.stock * finalPrice)}</Field>
             </div>
-            {can(user, "adjust_stock") && (
-              <Button variant="outline" size="sm" className="h-8 text-xs w-full" onClick={() => setAdjustOpen(true)}>
-                <ScanLine className="h-3.5 w-3.5 mr-1.5" /> Adjust stock
-              </Button>
-            )}
+            <Button variant="outline" size="sm" className="h-8 text-xs w-full" onClick={() => setAdjustOpen(true)}>
+              <ScanLine className="h-3.5 w-3.5 mr-1.5" /> Adjust stock
+            </Button>
           </CardContent>
         </Card>
       </div>
@@ -302,8 +293,7 @@ export function ProductDetailsView({ params }: { params: Record<string, string> 
           {p.websiteDescription && (
             <p className="rounded bg-slate-50 border p-2 text-slate-700 whitespace-pre-line">{p.websiteDescription}</p>
           )}
-          {(user?.role === "ADMIN" || user?.role === "SERVICE") && (
-            <div className="flex flex-wrap gap-2 pt-0.5">
+          <div className="flex flex-wrap gap-2 pt-0.5">
               <Button
                 size="sm"
                 variant={p.websiteVisible ? "outline" : "default"}
@@ -317,8 +307,7 @@ export function ProductDetailsView({ params }: { params: Record<string, string> 
               <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => navigate("website-products")}>
                 Manage all website products
               </Button>
-            </div>
-          )}
+          </div>
         </CardContent>
       </Card>
 
@@ -374,7 +363,16 @@ export function ProductDetailsView({ params }: { params: Record<string, string> 
       </Card>
 
       <ProductFormDialog open={editOpen} product={p} onOpenChange={setEditOpen} />
-      <StockAdjustDialog open={adjustOpen} product={p} onOpenChange={(o) => { setAdjustOpen(o); if (!o) qc.invalidateQueries({ queryKey: ["product", params.id] }); }} />
+      {adjustOpen && (
+        <StockAdjustDialog
+          open
+          product={p}
+          onOpenChange={(o) => {
+            setAdjustOpen(o);
+            if (!o) qc.invalidateQueries({ queryKey: ["product", params.id] });
+          }}
+        />
+      )}
       <ConfirmDialog
         open={archiveOpen}
         onOpenChange={setArchiveOpen}

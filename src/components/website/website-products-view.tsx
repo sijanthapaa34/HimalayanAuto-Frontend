@@ -6,8 +6,6 @@ import { useMemo, useState } from "react";
 import { Eye, Package, Pencil, Search, Star } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { useAuth } from "@/lib/store";
-import { canManageWebsiteVisibility, canPublishWebsite } from "@/lib/permissions";
 import { formatNPR, humanize, productFinalPrice, stockStatus } from "@/lib/format";
 import type { WebsiteProduct } from "@/lib/types";
 import {
@@ -70,10 +68,6 @@ function StockCell({ p }: { p: WebsiteProduct }) {
 }
 
 export function WebsiteProductsView() {
-  const user = useAuth((s) => s.user);
-  const canVisibility = canManageWebsiteVisibility(user);
-  const canPublish = canPublishWebsite(user);
-
   const [searchTerm, setSearchTerm] = useState("");
   const search = useDebouncedValue(searchTerm.trim(), 300);
   const [category, setCategory] = useState("all");
@@ -238,8 +232,7 @@ export function WebsiteProductsView() {
                     <div className="flex items-center gap-2">
                       <Switch
                         checked={p.websiteVisible}
-                        disabled={!canVisibility || update.isPending}
-                        title={canVisibility ? undefined : "Not authorized"}
+                        disabled={update.isPending}
                         aria-label={p.websiteVisible ? `Hide ${p.name} from website` : `Show ${p.name} on website`}
                         onCheckedChange={(v) => toggleVisible(p, v)}
                       />
@@ -254,8 +247,6 @@ export function WebsiteProductsView() {
                       size="icon"
                       className="h-7 w-7"
                       aria-label={p.websiteFeatured ? `Unfeature ${p.name}` : `Feature ${p.name} on homepage`}
-                      title={canPublish ? undefined : "Not authorized"}
-                      disabled={!canPublish}
                       onClick={() => toggleFeatured(p)}
                     >
                       <Star
@@ -273,8 +264,6 @@ export function WebsiteProductsView() {
                         size="icon"
                         className="h-7 w-7"
                         aria-label={`Edit website info for ${p.name}`}
-                        disabled={!canVisibility}
-                        title={canVisibility ? undefined : "Not authorized"}
                         onClick={() => setEditing(p)}
                       >
                         <Pencil className="h-3.5 w-3.5" />

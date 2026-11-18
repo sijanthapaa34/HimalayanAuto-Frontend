@@ -35,67 +35,66 @@ export interface NavItem {
   label: string;
   icon: LucideIcon;
   view: ViewKey;
-  roles: string[]; // roles that can see this item
 }
 
 const NAV_SECTIONS: { heading: string; items: NavItem[] }[] = [
   {
     heading: "Overview",
     items: [
-      { key: "dashboard", label: "Dashboard", icon: LayoutDashboard, view: "dashboard", roles: ["ADMIN", "SERVICE", "SALES"] },
+      { key: "dashboard", label: "Dashboard", icon: LayoutDashboard, view: "dashboard" },
     ],
   },
   {
     heading: "Inventory",
     items: [
-      { key: "motorcycles", label: "Motorcycles", icon: Bike, view: "motorcycles", roles: ["ADMIN", "SERVICE", "SALES"] },
-      { key: "inventory", label: "Parts & Accessories", icon: Package, view: "inventory", roles: ["ADMIN", "SERVICE", "SALES"] },
-      { key: "movements", label: "Stock Movements", icon: History, view: "movements", roles: ["ADMIN", "SERVICE"] },
-      { key: "purchases", label: "Purchases", icon: Truck, view: "purchases", roles: ["ADMIN", "SERVICE"] },
-      { key: "suppliers", label: "Suppliers", icon: Handshake, view: "suppliers", roles: ["ADMIN", "SERVICE"] },
+      { key: "motorcycles", label: "Motorcycles", icon: Bike, view: "motorcycles" },
+      { key: "inventory", label: "Parts & Accessories", icon: Package, view: "inventory" },
+      { key: "movements", label: "Stock Movements", icon: History, view: "movements" },
+      { key: "purchases", label: "Purchases", icon: Truck, view: "purchases" },
+      { key: "suppliers", label: "Suppliers", icon: Handshake, view: "suppliers" },
     ],
   },
   {
     heading: "Garage / Workshop",
     items: [
-      { key: "workshop", label: "Workshop", icon: Wrench, view: "workshop", roles: ["ADMIN", "SERVICE"] },
-      { key: "jobcards", label: "Job Cards", icon: ClipboardList, view: "jobcards", roles: ["ADMIN", "SERVICE", "SALES"] },
-      { key: "appointments", label: "Appointments", icon: CalendarDays, view: "appointments", roles: ["ADMIN", "SERVICE"] },
+      { key: "workshop", label: "Workshop", icon: Wrench, view: "workshop" },
+      { key: "jobcards", label: "Job Cards", icon: ClipboardList, view: "jobcards" },
+      { key: "appointments", label: "Appointments", icon: CalendarDays, view: "appointments" },
     ],
   },
   {
     heading: "Sales",
     items: [
-      { key: "pos", label: "New Sale (POS)", icon: ShoppingCart, view: "pos", roles: ["ADMIN", "SALES"] },
-      { key: "sales", label: "Sales History", icon: Receipt, view: "sales", roles: ["ADMIN", "SALES", "SERVICE"] },
-      { key: "payments", label: "Payments", icon: Receipt, view: "payments", roles: ["ADMIN", "SALES"] },
+      { key: "pos", label: "New Sale (POS)", icon: ShoppingCart, view: "pos" },
+      { key: "sales", label: "Sales History", icon: Receipt, view: "sales" },
+      { key: "payments", label: "Payments", icon: Receipt, view: "payments" },
     ],
   },
   {
     heading: "Business",
     items: [
-      { key: "customers", label: "Customers", icon: Users, view: "customers", roles: ["ADMIN", "SERVICE", "SALES"] },
-      { key: "reports", label: "Reports", icon: BarChart3, view: "reports", roles: ["ADMIN", "SERVICE", "SALES"] },
-      { key: "notifications", label: "Notifications", icon: Bell, view: "notifications", roles: ["ADMIN", "SERVICE", "SALES"] },
+      { key: "customers", label: "Customers", icon: Users, view: "customers" },
+      { key: "reports", label: "Reports", icon: BarChart3, view: "reports" },
+      { key: "notifications", label: "Notifications", icon: Bell, view: "notifications" },
     ],
   },
   {
     heading: "Website Management",
     items: [
-      { key: "website", label: "Website Overview", icon: Globe, view: "website", roles: ["ADMIN", "SERVICE"] },
-      { key: "website-motorcycles", label: "Motorcycle Listings", icon: Bike, view: "website-motorcycles", roles: ["ADMIN", "SERVICE"] },
-      { key: "website-products", label: "Parts on Website", icon: Package, view: "website-products", roles: ["ADMIN", "SERVICE"] },
-      { key: "website-inquiries", label: "Inquiries & Test Rides", icon: MessageSquare, view: "website-inquiries", roles: ["ADMIN", "SERVICE"] },
-      { key: "website-homepage", label: "Homepage & Banners", icon: LayoutTemplate, view: "website-homepage", roles: ["ADMIN"] },
-      { key: "website-content", label: "Pages & Settings", icon: FileText, view: "website-content", roles: ["ADMIN"] },
-      { key: "website-preview", label: "Preview Website", icon: MonitorPlay, view: "website-preview", roles: ["ADMIN"] },
+      { key: "website", label: "Website Overview", icon: Globe, view: "website" },
+      { key: "website-motorcycles", label: "Motorcycle Listings", icon: Bike, view: "website-motorcycles" },
+      { key: "website-products", label: "Parts on Website", icon: Package, view: "website-products" },
+      { key: "website-inquiries", label: "Inquiries & Test Rides", icon: MessageSquare, view: "website-inquiries" },
+      { key: "website-homepage", label: "Homepage & Banners", icon: LayoutTemplate, view: "website-homepage" },
+      { key: "website-content", label: "Pages & Settings", icon: FileText, view: "website-content" },
+      { key: "website-preview", label: "Preview Website", icon: MonitorPlay, view: "website-preview" },
     ],
   },
   {
     heading: "Administration",
     items: [
-      { key: "users", label: "Staff & Users", icon: UserCog, view: "users", roles: ["ADMIN"] },
-      { key: "settings", label: "Settings", icon: SettingsIcon, view: "settings", roles: ["ADMIN"] },
+      { key: "users", label: "Staff & Users", icon: UserCog, view: "users" },
+      { key: "settings", label: "Settings", icon: SettingsIcon, view: "settings" },
     ],
   },
 ];
@@ -124,7 +123,7 @@ export function Sidebar({
         </div>
         {!collapsed && (
           <div className="min-w-0">
-            <p className="text-sm font-bold text-white leading-tight truncate">CF Motor</p>
+            <p className="text-sm font-bold text-white leading-tight truncate">Himalayan Auto Nexus</p>
             <p className="text-[10px] text-slate-500 truncate">Pokhara, Nepal</p>
           </div>
         )}
@@ -133,8 +132,7 @@ export function Sidebar({
       {/* Nav */}
       <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-4" aria-label="Main navigation">
         {NAV_SECTIONS.map((section) => {
-          const items = section.items.filter((i) => i.roles.includes(user.role));
-          if (items.length === 0) return null;
+          const items = section.items;
           return (
             <div key={section.heading}>
               {!collapsed && (
@@ -179,7 +177,7 @@ export function Sidebar({
         {!collapsed && (
           <div className="text-[10px] text-slate-600 leading-relaxed">
             <Warehouse className="h-3 w-3 inline mr-1" />
-            CF Motor Management v1.0
+            Himalayan Auto Nexus Management v1.0
             <br />
             Internal use only
           </div>

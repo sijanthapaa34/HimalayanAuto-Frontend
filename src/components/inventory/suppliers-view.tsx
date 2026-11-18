@@ -4,9 +4,10 @@
 
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { api, qs } from "@/lib/api";
 import { humanize } from "@/lib/format";
 import type { Supplier } from "@/lib/types";
+import { pageItems, pageTotal, type PagedList } from "@/lib/pagination";
 import { DataTable } from "@/components/shared/data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { PageHeader } from "@/components/shared/page-header";
@@ -37,6 +38,14 @@ interface SupplierRow extends Supplier {
 }
 
 const SUPPLIER_CATEGORIES = ["MOTORCYCLE", "PARTS", "ACCESSORIES", "OIL", "GENERAL"];
+const PAGE_SIZE = 12;
+
+interface SupplierStatistics {
+  total: number;
+  active: number;
+  inactive: number;
+  purchaseOrders: number;
+}
 
 export function SupplierFormDialog({
   open,
@@ -154,15 +163,24 @@ export function SupplierFormDialog({
 export function SuppliersView() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<SupplierRow | null>(null);
+  const [page, setPage] = useState(0);
+  const [search, setSearch] = useState("");
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["suppliers"],
-    queryFn: () => api.get<{ items: SupplierRow[] }>("/api/suppliers"),
+  const { data, isLoading, isError: listFailed, error: listError } = useQuery({
+    queryKey: ["suppliers", "page", page, search],
+    queryFn: () =>
+      api.get<PagedList<SupplierRow>>(
+        `/api/suppliers${qs({ search: search.trim(), page, size: PAGE_SIZE })}`
+      ),
   });
 
-  const items = data?.items ?? [];
-  const activeCount = items.filter((s) => s.status === "ACTIVE").length;
-  const totalPurchases = items.reduce((s, x) => s + (x._count?.purchases ?? 0), 0);
+  const { data: stats, isError: statsFailed, error: statsError } = useQuery({
+    queryKey: ["suppliers", "statistics"],
+    queryFn: () => api.get<SupplierStatistics>("/api/suppliers/statistics"),
+  });
+
+  const items = pageItems(data);
+  const totalItems = pageTotal(data);
 
   return (
     <div>
@@ -176,11 +194,22 @@ export function SuppliersView() {
         }
       />
 
+      {statsFailed && (
+        <p role="alert" className="mb-3 text-xs text-red-600">
+          Could not load supplier statistics{statsError instanceof Error ? `: ${statsError.message}` : "."}
+        </p>
+      )}
+      {listFailed && (
+        <p role="alert" className="mb-3 text-xs text-red-600">
+          Could not load suppliers{listError instanceof Error ? `: ${listError.message}` : "."}
+        </p>
+      )}
+
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-        <StatCard label="Total Suppliers" value={items.length} icon={Truck} />
-        <StatCard label="Active" value={activeCount} icon={CheckCircle2} tone="success" />
-        <StatCard label="Inactive" value={items.length - activeCount} icon={PauseCircle} tone={items.length - activeCount > 0 ? "warning" : "default"} />
-        <StatCard label="Purchase Orders" value={totalPurchases} icon={PackagePlus} tone="brand" hint="Across all suppliers" />
+        <StatCard label="Total Suppliers" value={stats?.total ?? "—"} icon={Truck} />
+        <StatCard label="Active" value={stats?.active ?? "—"} icon={CheckCircle2} tone="success" />
+        <StatCard label="Inactive" value={stats?.inactive ?? "—"} icon={PauseCircle} tone={(stats?.inactive ?? 0) > 0 ? "warning" : "default"} />
+        <StatCard label="Purchase Orders" value={stats?.purchaseOrders ?? "—"} icon={PackagePlus} tone="brand" hint="Across all suppliers" />
       </div>
 
       <DataTable
@@ -233,9 +262,12 @@ export function SuppliersView() {
         rows={items}
         loading={isLoading}
         searchable
+        searchValue={search}
+        onSearchChange={(value) => { setSearch(value); setPage(0); }}
         searchPlaceholder="Search suppliers..."
-        pageSize={12}
-        emptyMessage="No suppliers yet"
+        pageSize={PAGE_SIZE}
+        serverPagination={{ page, pageSize: PAGE_SIZE, totalItems, onPageChange: setPage }}
+        emptyMessage={totalItems === 0 && search.trim() ? "No suppliers match your search" : "No suppliers yet"}
         emptyAction={
           <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => { setEditing(null); setFormOpen(true); }}>
             <UserPlus className="h-3.5 w-3.5 mr-1.5" /> Add first supplier

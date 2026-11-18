@@ -1,12 +1,10 @@
 "use client";
 
-// Pages & Settings (ADMIN) — site information, master publish switch and ABOUT/SERVICES/CONTACT page sections.
+// Pages & Settings — site information, master publish switch and ABOUT/SERVICES/CONTACT page sections.
 
 import { useState } from "react";
 import { FileText, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { useAuth } from "@/lib/store";
-import { canPublishWebsite } from "@/lib/permissions";
 import type { WebsiteSection, WebsiteSetting } from "@/lib/types";
 import { useDeleteSection, useSections, useUpdateWebsiteSettings, useWebsiteSettings, type WebsiteSectionPage } from "./hooks";
 import { PublishBadge, SectionEditorDialog, SkeletonRows } from "./shared";
@@ -40,10 +38,6 @@ interface SettingsForm {
 }
 
 export function WebsiteContentView() {
-  const user = useAuth((s) => s.user);
-  const canPublish = canPublishWebsite(user);
-  const notAuthorized = canPublish ? undefined : "Not authorized";
-
   const settingsQ = useWebsiteSettings();
   const updateSettings = useUpdateWebsiteSettings();
 
@@ -82,7 +76,6 @@ export function WebsiteContentView() {
             <SiteInfoForm
               key={`${settings.id}|${settings.updatedAt}`}
               initial={settings}
-              canPublish={canPublish}
             />
           )}
 
@@ -110,8 +103,7 @@ export function WebsiteContentView() {
               </Badge>
               <Switch
                 checked={sitePublished}
-                disabled={!canPublish || updateSettings.isPending}
-                title={notAuthorized}
+                disabled={updateSettings.isPending}
                 aria-label="Toggle website published"
                 onCheckedChange={togglePublished}
               />
@@ -140,7 +132,7 @@ export function WebsiteContentView() {
             {PAGES.map((p) => (
               <TabsContent key={p} value={p} className="mt-0">
                 <p className="text-[11px] text-muted-foreground mb-3">{PAGE_DESCRIPTIONS[p]}</p>
-                <PageSections page={p} canPublish={canPublish} />
+                <PageSections page={p} />
               </TabsContent>
             ))}
           </Tabs>
@@ -151,7 +143,7 @@ export function WebsiteContentView() {
 }
 
 /** Editable site information form. Owns its state, initialized once from `initial`. */
-function SiteInfoForm({ initial, canPublish }: { initial: WebsiteSetting; canPublish: boolean }) {
+function SiteInfoForm({ initial }: { initial: WebsiteSetting }) {
   const updateSettings = useUpdateWebsiteSettings();
   const [form, setForm] = useState<SettingsForm>({
     siteTitle: initial.siteTitle,
@@ -192,7 +184,7 @@ function SiteInfoForm({ initial, canPublish }: { initial: WebsiteSetting; canPub
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="space-y-1">
           <Label className="text-xs">Site title *</Label>
-          <Input className="h-8 text-sm" value={form.siteTitle} onChange={(e) => set("siteTitle", e.target.value)} placeholder="CF Motor" />
+          <Input className="h-8 text-sm" value={form.siteTitle} onChange={(e) => set("siteTitle", e.target.value)} placeholder="Himalayan Auto Nexus" />
         </div>
         <div className="space-y-1">
           <Label className="text-xs">Tagline</Label>
@@ -224,8 +216,7 @@ function SiteInfoForm({ initial, canPublish }: { initial: WebsiteSetting; canPub
           size="sm"
           className="h-8 text-xs"
           onClick={saveSite}
-          disabled={!canPublish || updateSettings.isPending}
-          title={canPublish ? undefined : "Not authorized"}
+          disabled={updateSettings.isPending}
         >
           {updateSettings.isPending ? "Saving..." : "Save site information"}
         </Button>
@@ -235,11 +226,9 @@ function SiteInfoForm({ initial, canPublish }: { initial: WebsiteSetting; canPub
 }
 
 /** Sections of one page, with add / edit / delete. */
-function PageSections({ page, canPublish }: { page: WebsiteSectionPage; canPublish: boolean }) {
+function PageSections({ page }: { page: WebsiteSectionPage }) {
   const sectionsQ = useSections(page);
   const deleteSection = useDeleteSection();
-  const notAuthorized = canPublish ? undefined : "Not authorized";
-
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<WebsiteSection | null>(null);
   const [deleting, setDeleting] = useState<WebsiteSection | null>(null);
@@ -256,8 +245,6 @@ function PageSections({ page, canPublish }: { page: WebsiteSectionPage; canPubli
         <Button
           size="sm"
           className="h-8 text-xs"
-          disabled={!canPublish}
-          title={notAuthorized}
           onClick={() => {
             setEditing(null);
             setEditorOpen(true);
@@ -296,8 +283,6 @@ function PageSections({ page, canPublish }: { page: WebsiteSectionPage; canPubli
                   variant="ghost"
                   size="sm"
                   className="h-7 text-xs"
-                  disabled={!canPublish}
-                  title={notAuthorized}
                   onClick={() => {
                     setEditing(s);
                     setEditorOpen(true);
@@ -309,8 +294,6 @@ function PageSections({ page, canPublish }: { page: WebsiteSectionPage; canPubli
                   variant="ghost"
                   size="sm"
                   className="h-7 text-xs text-red-600 hover:text-red-700 hover:bg-red-50"
-                  disabled={!canPublish}
-                  title={notAuthorized}
                   onClick={() => setDeleting(s)}
                 >
                   <Trash2 className="h-3 w-3 mr-1" /> Delete

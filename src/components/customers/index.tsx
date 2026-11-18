@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, qs } from "@/lib/api";
-import { useNav, useAuth } from "@/lib/store";
+import { useNav } from "@/lib/store";
 import { DataTable } from "@/components/shared/data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { PageHeader } from "@/components/shared/page-header";
@@ -11,7 +11,6 @@ import { StatCard } from "@/components/shared/stat-card";
 import { ImagePlaceholder } from "@/components/shared/image-placeholder";
 import { EmptyState } from "@/components/shared/empty-state";
 import { formatNPR, formatDate, humanize } from "@/lib/format";
-import { can } from "@/lib/permissions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -67,7 +66,6 @@ interface CustomerRow extends Customer {
 export function CustomersView() {
   const navigate = useNav((s) => s.navigate);
   const qc = useQueryClient();
-  const user = useAuth((s) => s.user);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Customer | null>(null);
 
@@ -306,7 +304,6 @@ interface CustomerDetail extends Customer {
 
 export function CustomerDetailsView({ params }: { params: Record<string, string> }) {
   const navigate = useNav((s) => s.navigate);
-  const user = useAuth((s) => s.user);
   const [editOpen, setEditOpen] = useState(false);
 
   const { data, isLoading } = useQuery({
@@ -339,11 +336,9 @@ export function CustomerDetailsView({ params }: { params: Record<string, string>
             <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => setEditOpen(true)}>
               <Pencil className="h-3.5 w-3.5 mr-1.5" /> Edit
             </Button>
-            {can(user, "record_payments") && (
-              <Button size="sm" className="h-8 text-xs" onClick={() => navigate("pos")}>
-                <Receipt className="h-3.5 w-3.5 mr-1.5" /> New Sale
-              </Button>
-            )}
+            <Button size="sm" className="h-8 text-xs" onClick={() => navigate("pos")}>
+              <Receipt className="h-3.5 w-3.5 mr-1.5" /> New Sale
+            </Button>
           </>
         }
       />

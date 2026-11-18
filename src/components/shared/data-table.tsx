@@ -25,6 +25,13 @@ export interface Column<T> {
   sortable?: boolean;
 }
 
+interface ServerPagination {
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  onPageChange: (page: number) => void;
+}
+
 export function DataTable<T extends { id?: string }>({
   columns,
   rows,
@@ -37,6 +44,9 @@ export function DataTable<T extends { id?: string }>({
   toolbar,
   onRowClick,
   rowClassName,
+  serverPagination,
+  searchValue,
+  onSearchChange,
 }: {
   columns: Column<T>[];
   rows: T[];
@@ -49,13 +59,17 @@ export function DataTable<T extends { id?: string }>({
   toolbar?: React.ReactNode;
   onRowClick?: (row: T) => void;
   rowClassName?: (row: T) => string;
+  serverPagination?: ServerPagination;
+  searchValue?: string;
+  onSearchChange?: (value: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
+  const activeQuery = searchValue ?? query;
 
   const filtered = useMemo(() => {
-    if (!searchable || !query.trim()) return rows;
-    const q = query.toLowerCase();
+    if (!searchable || serverPagination || !activeQuery.trim()) return rows;
+    const q = activeQuery.toLowerCase();
     return rows.filter((row) => {
       for (const col of columns) {
         if (col.searchable === false) continue;
@@ -69,11 +83,16 @@ export function DataTable<T extends { id?: string }>({
       }
       return false;
     });
-  }, [rows, query, columns, searchable]);
+  }, [rows, activeQuery, columns, searchable, serverPagination]);
 
-  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const safePage = Math.min(page, pageCount - 1);
-  const pageRows = filtered.slice(safePage * pageSize, safePage * pageSize + pageSize);
+  const activePageSize = serverPagination?.pageSize ?? pageSize;
+  const totalItems = serverPagination?.totalItems ?? filtered.length;
+  const pageCount = Math.max(1, Math.ceil(totalItems / activePageSize));
+  const activePage = serverPagination?.page ?? page;
+  const safePage = Math.min(activePage, pageCount - 1);
+  const pageRows = serverPagination
+    ? rows
+    : filtered.slice(safePage * activePageSize, safePage * activePageSize + activePageSize);
 
   return (
     <div className="space-y-2">
@@ -83,10 +102,14 @@ export function DataTable<T extends { id?: string }>({
             <div className="relative w-full sm:w-64">
               <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
               <Input
-                value={query}
+                value={activeQuery}
                 onChange={(e) => {
-                  setQuery(e.target.value);
-                  setPage(0);
+                  if (onSearchChange) {
+                    onSearchChange(e.target.value);
+                  } else {
+                    setQuery(e.target.value);
+                    setPage(0);
+                  }
                 }}
                 placeholder={searchPlaceholder}
                 className="pl-8 h-8 text-sm bg-white"
@@ -150,16 +173,28 @@ export function DataTable<T extends { id?: string }>({
       {pageCount > 1 && (
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           <span>
-            Showing {safePage * pageSize + 1}–{Math.min((safePage + 1) * pageSize, filtered.length)} of {filtered.length}
+            Showing {safePage * activePageSize + 1}–{Math.min((safePage + 1) * activePageSize, totalItems)} of {totalItems}
           </span>
           <div className="flex items-center gap-1">
-            <Button variant="outline" size="icon" className="h-7 w-7" disabled={safePage === 0} onClick={() => setPage(safePage - 1)}>
+            <Button
+              variant="outline"
+              size="icon"
+              className="h-7 w-7"
+              disabled={safePage === 0}
+              onClick={() => serverPagination ? serverPagination.onPageChange(safePage - 1) : setPage(safePage - 1)}
+            >
               <ChevronLeft className="h-3.5 w-3.5" />
             </Button>
             <span className="px-2">
               Page {safePage + 1} / {pageCount}
             </span>
-            <Button variant="outline" size="icon" className="h-7 w-7" disabled={safePage >= pageCount - 1} onClick={() => setPage(safePage + 1)}>
+            <Button
+              variant="outline"
+              size="icon"
+              className="h-7 w-7"
+              disabled={safePage >= pageCount - 1}
+              onClick={() => serverPagination ? serverPagination.onPageChange(safePage + 1) : setPage(safePage + 1)}
+            >
               <ChevronRight className="h-3.5 w-3.5" />
             </Button>
           </div>

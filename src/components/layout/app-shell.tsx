@@ -5,7 +5,6 @@ import { Sidebar } from "./sidebar";
 import { Header } from "./header";
 import { ViewRenderer } from "@/components/views";
 import { useNav } from "@/lib/store";
-import { canAccessView } from "@/lib/permissions";
 import { useAuth } from "@/lib/store";
 
 /* Layout effect that is safe during SSR (AppShell renders on the server too) */
@@ -15,7 +14,7 @@ export function AppShell() {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const user = useAuth((s) => s.user);
-  const { view, params, goHome } = useNav();
+  const { view, params } = useNav();
   const scrollRef = useRef<HTMLElement>(null);
 
   /*
@@ -28,11 +27,6 @@ export function AppShell() {
   }, [view, params]);
 
   if (!user) return null;
-
-  // Guard: if the current view is not allowed for this role, go home
-  if (!canAccessView(user, view)) {
-    setTimeout(goHome, 0);
-  }
 
   return (
     <div className="h-dvh overflow-hidden flex bg-background">
@@ -51,7 +45,7 @@ export function AppShell() {
           <ViewRenderer />
         </main>
         <footer className="shrink-0 border-t bg-white px-4 py-2.5 flex flex-col sm:flex-row items-center justify-between gap-1 text-[11px] text-muted-foreground no-print">
-          <span>© {new Date().getFullYear()} CF Motor — Buddha Chowk, Pokhara, Nepal</span>
+          <span>© {new Date().getFullYear()} Himalayan Auto Nexus — Buddha Chowk, Pokhara, Nepal</span>
           <span>Internal Management System · Staff use only</span>
         </footer>
       </div>

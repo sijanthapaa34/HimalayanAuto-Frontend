@@ -6,8 +6,6 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Globe2, Info } from "lucide-react";
 import { api } from "@/lib/api";
-import { useAuth } from "@/lib/store";
-import { canViewCost } from "@/lib/permissions";
 import { todayISO, formatNPR } from "@/lib/format";
 import type { Motorcycle, Supplier } from "@/lib/types";
 import { MOTORCYCLE_STATUSES } from "@/lib/types";
@@ -107,8 +105,6 @@ export function MotorcycleFormDialog({
   motorcycle?: Motorcycle | null;
   onSaved?: (m: Motorcycle) => void;
 }) {
-  const user = useAuth((s) => s.user);
-  const seeCost = canViewCost(user);
   const qc = useQueryClient();
   const [form, setForm] = useState<FormState>(emptyForm());
   const [saving, setSaving] = useState(false);
@@ -152,8 +148,8 @@ export function MotorcycleFormDialog({
 
   const suppliersQ = useQuery({
     queryKey: ["suppliers"],
-    queryFn: () => api.get<{ items: Supplier[] }>("/api/suppliers"),
-    enabled: open && seeCost,
+    queryFn: () => api.get<Supplier[]>("/api/suppliers"),
+    enabled: open,
   });
 
   const set = (k: keyof FormState, v: string) => setForm((f) => ({ ...f, [k]: v }));
@@ -217,7 +213,7 @@ export function MotorcycleFormDialog({
         qc.invalidateQueries({ queryKey: ["website-overview"] });
         onSaved?.(res.motorcycle);
       } else {
-        if (seeCost) payload.costPrice = Number(form.costPrice) || 0;
+        payload.costPrice = Number(form.costPrice) || 0;
         const res = await api.post<{ motorcycle: Motorcycle }>("/api/motorcycles", payload);
         toast.success(
           form.publishToWebsite && form.status !== "SOLD" && form.status !== "DELIVERED"
@@ -314,12 +310,10 @@ export function MotorcycleFormDialog({
           <section className="space-y-3">
             <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Pricing</p>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {seeCost && (
-                <div className="space-y-1">
-                  <Label className="text-xs">Cost price (Rs.)</Label>
-                  <Input type="number" min="0" className="h-8 text-sm" value={form.costPrice} onChange={(e) => set("costPrice", e.target.value)} />
-                </div>
-              )}
+              <div className="space-y-1">
+                <Label className="text-xs">Cost price (Rs.)</Label>
+                <Input type="number" min="0" className="h-8 text-sm" value={form.costPrice} onChange={(e) => set("costPrice", e.target.value)} />
+              </div>
               <div className="space-y-1">
                 <Label className="text-xs">Selling price (Rs.) *</Label>
                 <Input type="number" min="0" className="h-8 text-sm" value={form.sellingPrice} onChange={(e) => set("sellingPrice", e.target.value)} />
@@ -356,20 +350,18 @@ export function MotorcycleFormDialog({
                 <Label className="text-xs">Warranty</Label>
                 <Input className="h-8 text-sm" value={form.warranty} onChange={(e) => set("warranty", e.target.value)} placeholder="e.g. 2 years / 30,000 km" />
               </div>
-              {seeCost && (
-                <div className="space-y-1">
-                  <Label className="text-xs">Supplier</Label>
-                  <Select value={form.supplierId || "__none"} onValueChange={(v) => set("supplierId", v === "__none" ? "" : v)}>
-                    <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Select" /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__none" className="text-xs">— None —</SelectItem>
-                      {(suppliersQ.data?.items ?? []).map((s) => (
-                        <SelectItem key={s.id} value={s.id} className="text-xs">{s.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
+              <div className="space-y-1">
+                <Label className="text-xs">Supplier</Label>
+                <Select value={form.supplierId || "__none"} onValueChange={(v) => set("supplierId", v === "__none" ? "" : v)}>
+                  <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Select" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none" className="text-xs">— None —</SelectItem>
+                    {(suppliersQ.data ?? []).map((s) => (
+                      <SelectItem key={s.id} value={s.id} className="text-xs">{s.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
               <div className="space-y-1">
                 <Label className="text-xs">Purchase date</Label>
                 <Input type="date" className="h-8 text-sm" value={form.purchaseDate} onChange={(e) => set("purchaseDate", e.target.value)} />

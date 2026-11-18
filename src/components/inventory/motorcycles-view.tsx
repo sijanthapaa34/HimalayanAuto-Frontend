@@ -2,19 +2,20 @@
 
 // Individual motorcycle unit tracking — showroom floor inventory.
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/lib/api";
-import { useNav, useAuth } from "@/lib/store";
-import { canViewCost } from "@/lib/permissions";
+import { api, qs } from "@/lib/api";
+import { useNav } from "@/lib/store";
 import { formatNPR, humanize } from "@/lib/format";
 import type { Motorcycle } from "@/lib/types";
 import { MOTORCYCLE_STATUSES } from "@/lib/types";
+import { pageItems, pageTotal, type PagedList } from "@/lib/pagination";
 import { DataTable } from "@/components/shared/data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -22,51 +23,50 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Bike, CheckCircle2, Lock, BadgeCheck, Plus, Pencil } from "lucide-react";
+import { Bike, CheckCircle2, Lock, BadgeCheck, Truck, Plus, Pencil } from "lucide-react";
 import { MotorcycleFormDialog } from "./motorcycle-form";
+
+interface MotorcycleStatistics {
+  totalUnits: number;
+  inStock: number;
+  reserved: number;
+  sold: number;
+  delivered: number;
+}
+
+const PAGE_SIZE = 12;
 
 export function MotorcyclesView() {
   const navigate = useNav((s) => s.navigate);
-  const user = useAuth((s) => s.user);
-  const seeCost = canViewCost(user);
-  const canManage = user?.role === "ADMIN" || user?.role === "SERVICE";
-
-  const [brandFilter, setBrandFilter] = useState("all");
+  const [brandFilter, setBrandFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [page, setPage] = useState(0);
+  const [search, setSearch] = useState("");
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Motorcycle | null>(null);
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["motorcycles"],
-    queryFn: () => api.get<{ items: Motorcycle[] }>("/api/motorcycles"),
+  const { data, isLoading, isError: listFailed, error: listError } = useQuery({
+    queryKey: ["motorcycles", page, brandFilter, statusFilter, search],
+    queryFn: () =>
+      api.get<PagedList<Motorcycle>>(
+        `/api/motorcycles${qs({
+          brand: brandFilter.trim() || undefined,
+          status: statusFilter === "all" ? undefined : statusFilter,
+          search: search.trim(),
+          page,
+          size: PAGE_SIZE,
+        })}`
+      ),
   });
 
-  const all = data?.items ?? [];
+  const { data: stats, isError: statsFailed, error: statsError } = useQuery({
+    queryKey: ["motorcycles", "statistics"],
+    queryFn: () => api.get<MotorcycleStatistics>("/api/motorcycles/statistics"),
+  });
 
-  const brands = useMemo(
-    () => Array.from(new Set(all.map((m) => m.brand).filter(Boolean))) as string[],
-    [all]
-  );
-
-  const items = useMemo(
-    () =>
-      all.filter((m) => {
-        if (brandFilter !== "all" && m.brand !== brandFilter) return false;
-        if (statusFilter !== "all" && m.status !== statusFilter) return false;
-        return true;
-      }),
-    [all, brandFilter, statusFilter]
-  );
-
-  const stats = useMemo(
-    () => ({
-      total: all.length,
-      inStock: all.filter((m) => m.status === "IN_STOCK").length,
-      reserved: all.filter((m) => m.status === "RESERVED").length,
-      sold: all.filter((m) => m.status === "SOLD" || m.status === "DELIVERED").length,
-    }),
-    [all]
-  );
+  const items = pageItems(data);
+  const totalItems = pageTotal(data);
+  const hasFilters = brandFilter.trim() !== "" || statusFilter !== "all" || search.trim() !== "";
 
   return (
     <div>
@@ -75,11 +75,23 @@ export function MotorcyclesView() {
         description="Track every individual unit by VIN — from arrival in transit to delivery"
       />
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-        <StatCard label="Total Units" value={stats.total} icon={Bike} />
-        <StatCard label="In Stock" value={stats.inStock} icon={CheckCircle2} tone="success" hint="Available for sale" />
-        <StatCard label="Reserved" value={stats.reserved} icon={Lock} tone="warning" hint="Booked by customers" />
-        <StatCard label="Sold / Delivered" value={stats.sold} icon={BadgeCheck} tone="brand" />
+      {statsFailed && (
+        <p role="alert" className="mb-3 text-xs text-red-600">
+          Could not load motorcycle statistics{statsError instanceof Error ? `: ${statsError.message}` : "."}
+        </p>
+      )}
+      {listFailed && (
+        <p role="alert" className="mb-3 text-xs text-red-600">
+          Could not load motorcycles{listError instanceof Error ? `: ${listError.message}` : "."}
+        </p>
+      )}
+
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-4">
+        <StatCard label="Total Units" value={stats?.totalUnits ?? "—"} icon={Bike} />
+        <StatCard label="In Stock" value={stats?.inStock ?? "—"} icon={CheckCircle2} tone="success" hint="Available for sale" />
+        <StatCard label="Reserved" value={stats?.reserved ?? "—"} icon={Lock} tone="warning" hint="Booked by customers" />
+        <StatCard label="Sold" value={stats?.sold ?? "—"} icon={BadgeCheck} tone="brand" />
+        <StatCard label="Delivered" value={stats?.delivered ?? "—"} icon={Truck} tone="brand" />
       </div>
 
       <DataTable
@@ -116,15 +128,11 @@ export function MotorcyclesView() {
               );
             },
           },
-          ...(seeCost
-            ? [
-                {
-                  key: "costPrice",
-                  header: "Cost",
-                  render: (m: Motorcycle) => <span className="text-xs">{formatNPR(m.costPrice)}</span>,
-                },
-              ]
-            : []),
+          {
+            key: "costPrice",
+            header: "Cost",
+            render: (m) => <span className="text-xs">{formatNPR(m.costPrice)}</span>,
+          },
           { key: "location", header: "Location", render: (m) => <span className="text-xs">{m.location ?? "—"}</span> },
           {
             key: "actions",
@@ -135,19 +143,17 @@ export function MotorcyclesView() {
                 <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => navigate("motorcycle-details", { id: m.id })}>
                   View
                 </Button>
-                {canManage && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 text-xs"
-                    onClick={() => {
-                      setEditing(m);
-                      setFormOpen(true);
-                    }}
-                  >
-                    <Pencil className="h-3 w-3 mr-1" /> Edit
-                  </Button>
-                )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 text-xs"
+                  onClick={() => {
+                    setEditing(m);
+                    setFormOpen(true);
+                  }}
+                >
+                  <Pencil className="h-3 w-3 mr-1" /> Edit
+                </Button>
               </div>
             ),
           },
@@ -155,11 +161,14 @@ export function MotorcyclesView() {
         rows={items}
         loading={isLoading}
         searchable
+        searchValue={search}
+        onSearchChange={(value) => { setSearch(value); setPage(0); }}
         searchPlaceholder="Search model, VIN, engine or reg no..."
-        pageSize={12}
-        emptyMessage={all.length === 0 ? "No motorcycles in inventory yet" : "No units match the current filters"}
+        pageSize={PAGE_SIZE}
+        serverPagination={{ page, pageSize: PAGE_SIZE, totalItems, onPageChange: setPage }}
+        emptyMessage={totalItems === 0 && !hasFilters ? "No motorcycles in inventory yet" : "No units match the current filters"}
         emptyAction={
-          all.length === 0 && canManage ? (
+          totalItems === 0 && !hasFilters ? (
             <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => { setEditing(null); setFormOpen(true); }}>
               <Plus className="h-3.5 w-3.5 mr-1.5" /> Add first motorcycle
             </Button>
@@ -167,21 +176,17 @@ export function MotorcyclesView() {
         }
         toolbar={
           <>
-            {canManage && (
-              <Button size="sm" className="h-8 text-xs" onClick={() => { setEditing(null); setFormOpen(true); }}>
-                <Plus className="h-3.5 w-3.5 mr-1.5" /> Add Motorcycle
-              </Button>
-            )}
-            <Select value={brandFilter} onValueChange={setBrandFilter}>
-              <SelectTrigger className="h-8 w-36 text-xs"><SelectValue placeholder="Brand" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all" className="text-xs">All brands</SelectItem>
-                {brands.map((b) => (
-                  <SelectItem key={b} value={b} className="text-xs">{b}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <Button size="sm" className="h-8 text-xs" onClick={() => { setEditing(null); setFormOpen(true); }}>
+              <Plus className="h-3.5 w-3.5 mr-1.5" /> Add Motorcycle
+            </Button>
+            <Input
+              value={brandFilter}
+              onChange={(e) => { setBrandFilter(e.target.value); setPage(0); }}
+              placeholder="Filter brand"
+              aria-label="Filter by brand"
+              className="h-8 w-36 text-xs"
+            />
+            <Select value={statusFilter} onValueChange={(value) => { setStatusFilter(value); setPage(0); }}>
               <SelectTrigger className="h-8 w-40 text-xs"><SelectValue placeholder="Status" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all" className="text-xs">All statuses</SelectItem>

@@ -3,14 +3,13 @@
 import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, qs } from "@/lib/api";
-import { useAuth, useNav } from "@/lib/store";
+import { useNav } from "@/lib/store";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { DataTable, type Column } from "@/components/shared/data-table";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { formatNPR, formatDate, humanize } from "@/lib/format";
-import { can } from "@/lib/permissions";
 import type { Sale } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -48,9 +47,7 @@ function discountPercent(s: SaleRow): string {
 
 export function SalesHistoryView() {
   const navigate = useNav((s) => s.navigate);
-  const user = useAuth((s) => s.user);
   const qc = useQueryClient();
-  const isAdmin = can(user, "approve_discounts");
 
   const [status, setStatus] = useState("ALL");
   const [paymentStatus, setPaymentStatus] = useState("ALL");
@@ -246,27 +243,23 @@ export function SalesHistoryView() {
                     <Badge variant="outline" className="text-[11px] border-amber-200 bg-amber-50 text-amber-700 whitespace-nowrap">
                       -{formatNPR(s.discountTotal)} ({discountPercent(s)}%)
                     </Badge>
-                    {isAdmin && (
-                      <>
-                        <Button
-                          size="sm"
-                          className="h-7 text-xs"
-                          disabled={approveMutation.isPending}
-                          onClick={() => setApproving(s)}
-                        >
-                          <Check className="h-3.5 w-3.5 mr-1" /> Approve
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-7 text-xs text-red-600 border-red-200 hover:bg-red-50"
-                          disabled={rejectMutation.isPending}
-                          onClick={() => setRejecting(s)}
-                        >
-                          <X className="h-3.5 w-3.5 mr-1" /> Reject
-                        </Button>
-                      </>
-                    )}
+                    <Button
+                      size="sm"
+                      className="h-7 text-xs"
+                      disabled={approveMutation.isPending}
+                      onClick={() => setApproving(s)}
+                    >
+                      <Check className="h-3.5 w-3.5 mr-1" /> Approve
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-xs text-red-600 border-red-200 hover:bg-red-50"
+                      disabled={rejectMutation.isPending}
+                      onClick={() => setRejecting(s)}
+                    >
+                      <X className="h-3.5 w-3.5 mr-1" /> Reject
+                    </Button>
                   </div>
                 </div>
               ))}

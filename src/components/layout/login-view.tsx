@@ -59,12 +59,12 @@ export function LoginView() {
                 <Bike className="h-6 w-6" />
               </div>
               <div>
-                <p className="text-lg font-bold tracking-tight">CF Motor</p>
+                <p className="text-lg font-bold tracking-tight">Himalayan Auto Nexus</p>
                 <p className="text-[11px] text-slate-400">Management System</p>
               </div>
             </div>
             <p className="mt-8 text-sm text-slate-300 leading-relaxed">
-              Garage, Service, Sales &amp; Inventory management for the CF Motor showroom and service center.
+              Garage, Service, Sales &amp; Inventory management for the Himalayan Auto Nexus showroom and service center.
             </p>
             <ul className="mt-6 space-y-3 text-xs text-slate-400">
               <li className="flex items-center gap-2">
@@ -89,7 +89,7 @@ export function LoginView() {
             <div className="bg-orange-600 rounded p-1.5">
               <Bike className="h-4 w-4 text-white" />
             </div>
-            <span className="font-bold">CF Motor</span>
+            <span className="font-bold">Himalayan Auto Nexus</span>
           </div>
           <Card className="border-0 shadow-none">
             <CardHeader className="px-0 pt-0">

@@ -5,7 +5,9 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import type { Product } from "@/lib/types";
+import { toProduct } from "@/lib/inventory";
+import type { InventoryItemRecord, Product } from "@/lib/types";
+import { pageItems, type PagedList } from "@/lib/pagination";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Search, X } from "lucide-react";
@@ -34,11 +36,14 @@ export function ProductPicker({
   const { data, isFetching } = useQuery({
     queryKey: ["product-picker", debounced],
     queryFn: () =>
-      api.get<{ items: Product[] }>(`/api/products?search=${encodeURIComponent(debounced)}`),
+      api.get<PagedList<InventoryItemRecord>>(
+        `/api/inventory?search=${encodeURIComponent(debounced)}&page=0&size=8`
+      ),
     enabled: !value && debounced.length > 0,
   });
 
-  const results = (data?.items ?? [])
+  const results = pageItems(data)
+    .map(toProduct)
     .filter((p) => includeArchived || p.status !== "ARCHIVED")
     .slice(0, 8);
 

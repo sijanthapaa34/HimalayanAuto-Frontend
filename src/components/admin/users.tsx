@@ -6,7 +6,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/store";
 import { humanize, formatDate } from "@/lib/format";
-import { effectivePermissions } from "@/lib/permissions";
 import type { Role, StaffUser } from "@/lib/types";
 import { DataTable } from "@/components/shared/data-table";
 import { PageHeader } from "@/components/shared/page-header";
@@ -15,7 +14,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Card } from "@/components/ui/card";
 import {
   Dialog,
@@ -27,21 +25,12 @@ import {
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { UserPlus, Pencil, KeyRound, UserCheck, UserX, ShieldCheck } from "lucide-react";
+import { UserPlus, Pencil, KeyRound, UserCheck, UserX } from "lucide-react";
 
 const ROLE_BADGE: Record<string, string> = {
   ADMIN: "bg-slate-800 text-white border-slate-800",
   SERVICE: "bg-sky-50 text-sky-700 border-sky-200",
   SALES: "bg-amber-50 text-amber-700 border-amber-200",
-};
-
-const PERMISSION_LABELS: Record<string, string> = {
-  view_cost: "View cost prices",
-  adjust_stock: "Adjust stock",
-  apply_discount: "Apply discounts",
-  record_payments: "Record payments",
-  approve_discounts: "Approve discount requests",
-  manage_users: "Manage users",
 };
 
 function RoleBadge({ role }: { role: string }) {
@@ -59,15 +48,6 @@ function ActiveDot({ active }: { active: boolean }) {
       <span className={active ? "text-emerald-700" : "text-red-600"}>{active ? "Active" : "Disabled"}</span>
     </span>
   );
-}
-
-function parsePerms(raw: string | null | undefined): string[] {
-  try {
-    const arr = JSON.parse(raw || "[]");
-    return Array.isArray(arr) ? arr.filter((x) => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
 }
 
 // ============================================================
@@ -101,7 +81,6 @@ function StaffFormDialog({
     role: (staff?.role ?? "SALES") as Role,
     phone: staff?.phone ?? "",
   }));
-  const [extras, setExtras] = useState<string[]>(() => parsePerms(staff?.permissions));
   const [saving, setSaving] = useState(false);
 
   // NOTE: this dialog is mounted fresh by the parent (keyed on open) whenever it
@@ -119,7 +98,6 @@ function StaffFormDialog({
           name: form.name.trim(),
           role: form.role,
           phone: form.phone.trim() || undefined,
-          permissions: extras,
           ...(form.password ? { password: form.password } : {}),
         });
       } else {
@@ -130,7 +108,6 @@ function StaffFormDialog({
           password: form.password,
           role: form.role,
           phone: form.phone.trim() || undefined,
-          permissions: extras,
         });
       }
     },
@@ -142,18 +119,13 @@ function StaffFormDialog({
     onError: (e) => toast.error(e instanceof Error ? e.message : "Failed to save"),
   });
 
-  const toggleExtra = (key: string) => {
-    setExtras((cur) => (cur.includes(key) ? cur.filter((k) => k !== key) : [...cur, key]));
-  };
-  const isAdmin = form.role === "ADMIN";
-
   return (
     <Dialog open={open} onOpenChange={(o) => !saving && onOpenChange(o)}>
       <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="text-base">{staff ? `Edit ${staff.name}` : "Add Staff"}</DialogTitle>
           <DialogDescription className="text-xs">
-            Role defaults apply automatically — checked permissions are <span className="font-medium">extra grants</span> on top of the role.
+            Access is determined by the selected role.
           </DialogDescription>
         </DialogHeader>
 
@@ -211,24 +183,6 @@ function StaffFormDialog({
             />
           </div>
 
-          <div className="col-span-2 space-y-2 rounded-md border p-3">
-            <p className="text-xs font-medium text-slate-700 flex items-center gap-1.5">
-              <ShieldCheck className="h-3.5 w-3.5 text-orange-600" /> Extra permissions
-              {isAdmin && <span className="text-[10px] font-normal text-muted-foreground">(Admin always has all)</span>}
-            </p>
-            <div className="grid sm:grid-cols-2 gap-2">
-              {Object.entries(PERMISSION_LABELS).map(([key, label]) => (
-                <label key={key} className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-                  <Checkbox
-                    checked={isAdmin || extras.includes(key)}
-                    disabled={isAdmin}
-                    onCheckedChange={() => toggleExtra(key)}
-                  />
-                  {label}
-                </label>
-              ))}
-            </div>
-          </div>
         </div>
 
         <DialogFooter className="gap-2">
@@ -340,29 +294,6 @@ export function UsersView() {
       { key: "role", header: "Role", render: (u: StaffUser) => <RoleBadge role={u.role} /> },
       { key: "email", header: "Email", render: (u: StaffUser) => <span className="text-xs">{u.email}</span> },
       { key: "phone", header: "Phone", render: (u: StaffUser) => <span className="text-xs font-mono">{u.phone ? `+977 ${u.phone}` : "—"}</span> },
-      {
-        key: "permissions",
-        header: "Permissions",
-        render: (u: StaffUser) => {
-          const perms = effectivePermissions({ role: u.role, permissions: parsePerms(u.permissions) });
-          const shown = perms.slice(0, 3);
-          const rest = perms.length - shown.length;
-          return (
-            <div className="flex flex-wrap gap-1 max-w-[220px]">
-              {shown.map((p) => (
-                <Badge key={p} variant="outline" className="text-[10px] px-1">
-                  {PERMISSION_LABELS[p] ?? humanize(p)}
-                </Badge>
-              ))}
-              {rest > 0 && (
-                <Badge variant="outline" className="text-[10px] px-1 text-muted-foreground">
-                  +{rest}
-                </Badge>
-              )}
-            </div>
-          );
-        },
-      },
       { key: "active", header: "Status", render: (u: StaffUser) => <ActiveDot active={u.active} /> },
       { key: "createdAt", header: "Created", render: (u: StaffUser) => <span className="text-xs text-muted-foreground">{formatDate(u.createdAt)}</span> },
       {
@@ -408,7 +339,7 @@ export function UsersView() {
 
   return (
     <div>
-      <PageHeader title="Staff & Users" description="Manage staff accounts, roles and permissions" />
+      <PageHeader title="Staff & Users" description="Manage staff accounts and roles" />
 
       <Card className="border shadow-none p-4">
         <DataTable<StaffUser>

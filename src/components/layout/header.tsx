@@ -23,8 +23,7 @@ import type { AppNotification } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
-function roleLabel(role: string, roles?: string[]) {
-  if (roles?.includes("MANAGER")) return "Manager";
+function roleLabel(role: string) {
   if (role === "ADMIN") return "Administrator";
   if (role === "SERVICE") return "Service Staff";
   if (role === "SALES") return "Sales Staff";
@@ -216,7 +215,7 @@ export function Header({ onMobileMenu }: { onMobileMenu: () => void }) {
               </div>
               <div className="hidden sm:block text-left">
                 <p className="text-xs font-medium leading-tight">{user.name}</p>
-                <p className="text-[10px] text-muted-foreground leading-tight">{roleLabel(user.role, user.roles)}</p>
+                <p className="text-[10px] text-muted-foreground leading-tight">{roleLabel(user.role)}</p>
               </div>
             </button>
           </DropdownMenuTrigger>
@@ -227,7 +226,7 @@ export function Header({ onMobileMenu }: { onMobileMenu: () => void }) {
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem className="text-xs" disabled>
-              <User className="mr-2 h-3.5 w-3.5" /> Signed in as {roleLabel(user.role, user.roles)}
+              <User className="mr-2 h-3.5 w-3.5" /> Signed in as {roleLabel(user.role)}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem className="text-xs text-red-600" onClick={() => void handleLogout()}>

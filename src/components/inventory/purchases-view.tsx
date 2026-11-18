@@ -2,12 +2,13 @@
 
 // Purchase orders list.
 
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/lib/api";
-import { useNav, useAuth } from "@/lib/store";
-import { canViewCost } from "@/lib/permissions";
+import { api, qs } from "@/lib/api";
+import { useNav } from "@/lib/store";
 import { formatNPR, formatDate } from "@/lib/format";
-import type { Purchase } from "@/lib/types";
+import type { PurchaseOrderRecord } from "@/lib/types";
+import { pageItems, pageTotal, type PagedList } from "@/lib/pagination";
 import { DataTable } from "@/components/shared/data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { PageHeader } from "@/components/shared/page-header";
@@ -15,23 +16,35 @@ import { StatCard } from "@/components/shared/stat-card";
 import { Button } from "@/components/ui/button";
 import { ShoppingCart, Clock, PackageCheck, Wallet } from "lucide-react";
 
-interface PurchaseRow extends Purchase {
-  _count?: { items: number };
+interface PurchaseStatistics {
+  total: number;
+  pending: number;
+  received: number;
+  unpaid: number;
 }
+
+const PAGE_SIZE = 12;
 
 export function PurchasesView() {
   const navigate = useNav((s) => s.navigate);
-  useAuth((s) => s.user); // view itself is role-gated by navigation
+  const [page, setPage] = useState(0);
+  const [search, setSearch] = useState("");
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["purchases"],
-    queryFn: () => api.get<{ items: PurchaseRow[] }>("/api/purchases"),
+  const { data, isLoading, isError: listFailed, error: listError } = useQuery({
+    queryKey: ["purchases", page, search],
+    queryFn: () =>
+      api.get<PagedList<PurchaseOrderRecord>>(
+        `/api/purchase-orders${qs({ search: search.trim(), page, size: PAGE_SIZE })}`
+      ),
   });
 
-  const items = data?.items ?? [];
-  const pending = items.filter((p) => p.status === "PENDING" || p.status === "PARTIALLY_RECEIVED").length;
-  const received = items.filter((p) => p.status === "RECEIVED" || p.status === "COMPLETED").length;
-  const unpaid = items.filter((p) => p.paymentStatus !== "PAID" && p.status !== "CANCELLED").length;
+  const { data: stats, isError: statsFailed, error: statsError } = useQuery({
+    queryKey: ["purchases", "statistics"],
+    queryFn: () => api.get<PurchaseStatistics>("/api/purchase-orders/statistics"),
+  });
+
+  const items = pageItems(data);
+  const totalItems = pageTotal(data);
 
   return (
     <div>
@@ -45,32 +58,57 @@ export function PurchasesView() {
         }
       />
 
+      {statsFailed && (
+        <p role="alert" className="mb-3 text-xs text-red-600">
+          Could not load purchase statistics{statsError instanceof Error ? `: ${statsError.message}` : "."}
+        </p>
+      )}
+      {listFailed && (
+        <p role="alert" className="mb-3 text-xs text-red-600">
+          Could not load purchases{listError instanceof Error ? `: ${listError.message}` : "."}
+        </p>
+      )}
+
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-        <StatCard label="Total Orders" value={items.length} icon={ShoppingCart} />
-        <StatCard label="Awaiting / Partial" value={pending} icon={Clock} tone={pending > 0 ? "warning" : "default"} hint="Not fully received" />
-        <StatCard label="Received" value={received} icon={PackageCheck} tone="success" />
-        <StatCard label="Unpaid Orders" value={unpaid} icon={Wallet} tone={unpaid > 0 ? "danger" : "success"} hint="Payment pending" />
+        <StatCard label="Total Orders" value={stats?.total ?? "—"} icon={ShoppingCart} />
+        <StatCard label="Awaiting / Partial" value={stats?.pending ?? "—"} icon={Clock} tone={(stats?.pending ?? 0) > 0 ? "warning" : "default"} hint="Not fully received" />
+        <StatCard label="Received" value={stats?.received ?? "—"} icon={PackageCheck} tone="success" />
+        <StatCard label="Unpaid Orders" value={stats?.unpaid ?? "—"} icon={Wallet} tone={(stats?.unpaid ?? 0) > 0 ? "danger" : "success"} hint="Payment pending" />
       </div>
 
       <DataTable
         columns={[
-          { key: "number", header: "Number", render: (p) => <span className="font-mono text-xs font-medium">{p.number}</span> },
-          { key: "supplier", header: "Supplier", render: (p) => <span className="text-xs">{p.supplier?.name ?? "—"}</span> },
-          { key: "date", header: "Date", render: (p) => <span className="text-xs whitespace-nowrap">{formatDate(p.date)}</span> },
-          { key: "invoiceNumber", header: "Invoice No.", render: (p) => <span className="font-mono text-xs">{p.invoiceNumber ?? "—"}</span> },
+          { key: "number", header: "Number", render: (p) => <span className="font-mono text-xs font-medium">{p.poNo}</span> },
+          { key: "supplier", header: "Supplier", render: (p) => <span className="text-xs">{p.supplierName || "—"}</span> },
+          { key: "date", header: "Date", render: (p) => <span className="text-xs whitespace-nowrap">{formatDate(p.poDate)}</span> },
+          {
+            key: "invoiceNumber",
+            header: "Invoice No.",
+            render: (p) => (
+              <span className="font-mono text-xs">
+                {p.notes?.match(/(?:^|\n)Supplier invoice: ([^\n]+)/)?.[1] ?? "—"}
+              </span>
+            ),
+          },
           {
             key: "itemsCount",
             header: "Items",
             className: "text-center",
-            render: (p) => <span className="text-xs tabular-nums">{p._count?.items ?? p.items?.length ?? 0}</span>,
+            render: (p) => <span className="text-xs tabular-nums">{p.items?.length ?? 0}</span>,
           },
           {
             key: "total",
             header: "Total",
             className: "text-right",
-            render: (p) => <span className="text-xs font-medium">{formatNPR(p.total)}</span>,
+            render: (p) => <span className="text-xs font-medium">{formatNPR(p.grandTotal)}</span>,
           },
-          { key: "paymentStatus", header: "Payment", render: (p) => <StatusBadge value={p.paymentStatus} /> },
+          {
+            key: "paymentStatus",
+            header: "Payment",
+            render: (p) => (
+              <StatusBadge value={p.paidAmount >= p.grandTotal ? "PAID" : p.paidAmount > 0 ? "PARTIAL" : "UNPAID"} />
+            ),
+          },
           { key: "status", header: "Status", render: (p) => <StatusBadge value={p.status} /> },
           {
             key: "actions",
@@ -94,9 +132,12 @@ export function PurchasesView() {
         rows={items}
         loading={isLoading}
         searchable
+        searchValue={search}
+        onSearchChange={(value) => { setSearch(value); setPage(0); }}
         searchPlaceholder="Search number or invoice..."
-        pageSize={12}
-        emptyMessage="No purchase orders yet"
+        pageSize={PAGE_SIZE}
+        serverPagination={{ page, pageSize: PAGE_SIZE, totalItems, onPageChange: setPage }}
+        emptyMessage={totalItems === 0 && search.trim() ? "No purchases match your search" : "No purchase orders yet"}
         emptyAction={
           <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => navigate("purchase-details", { id: "new" })}>
             <ShoppingCart className="h-3.5 w-3.5 mr-1.5" /> Record first purchase

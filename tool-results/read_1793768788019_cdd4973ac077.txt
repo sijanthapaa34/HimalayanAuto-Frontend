@@ -1,5 +1,5 @@
      1→/**
-     2→ * CF Motor — Database seed script
+     2→ * Himalayan Auto Nexus — Database seed script
      3→ * Run: bun prisma/seed.ts
      4→ */
      5→import { PrismaClient } from "@prisma/client";
@@ -23,7 +23,7 @@
     23→}
     24→
     25→async function main() {
-    26→  console.log("Seeding CF Motor database...");
+    26→  console.log("Seeding Himalayan Auto Nexus database...");
     27→
     28→  // Wipe (order matters for FKs)
     29→  await db.payment.deleteMany();
@@ -296,7 +296,7 @@
    296→      customerId: custIds[0],
    297→      startDate: daysAgo(32),
    298→      regNumber: "GA 2 PA 4521",
-   299→      notes: "Purchased from CF Motor showroom",
+   299→      notes: "Purchased from Himalayan Auto Nexus showroom",
    300→    },
    301→  });
    302→  await db.vehicleOwnership.create({
@@ -787,7 +787,7 @@
    787→
    788→  // ---------- Settings ----------
    789→  const settings = [
-   790→    { key: "shop_name", value: "CF Motor" },
+   790→    { key: "shop_name", value: "Himalayan Auto Nexus" },
    791→    { key: "shop_address", value: "Buddha Chowk, Pokhara, Nepal" },
    792→    { key: "shop_phone", value: "061-560888" },
    793→    { key: "currency", value: "NPR" },
