@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useNav } from "@/lib/store";
 import { formatNPR, formatDate, formatDateTime, productFinalPrice, stockStatus, humanize } from "@/lib/format";
-import type { Product, InventoryMovement } from "@/lib/types";
+import type { Product, StockMovement } from "@/lib/types";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -26,14 +26,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { ArrowDownToLine, ArrowUpFromLine, Package, Pencil, ScanLine, Archive } from "lucide-react";
+import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Package, Pencil, ScanLine, Archive } from "lucide-react";
 import { toast } from "sonner";
 import { ProductFormDialog } from "./product-form";
 import { StockAdjustDialog } from "./movements-view";
 
 interface ProductDetailData {
   product: Product;
-  movements: InventoryMovement[];
+  movements: StockMovement[];
 }
 
 function parseJsonArray(s: string | null | undefined): string[] {
@@ -327,6 +327,7 @@ export function ProductDetailsView({ params }: { params: Record<string, string> 
                     <TableHead className="text-xs">Date</TableHead>
                     <TableHead className="text-xs">Type</TableHead>
                     <TableHead className="text-xs text-right">Qty</TableHead>
+                    <TableHead className="text-xs text-right">Stock</TableHead>
                     <TableHead className="text-xs">Reference</TableHead>
                     <TableHead className="text-xs">User</TableHead>
                     <TableHead className="text-xs">Reason</TableHead>
@@ -338,19 +339,22 @@ export function ProductDetailsView({ params }: { params: Record<string, string> 
                       <TableCell className="text-xs whitespace-nowrap">{formatDateTime(m.createdAt)}</TableCell>
                       <TableCell>
                         <span className="inline-flex items-center gap-1 text-[11px] font-medium">
-                          {m.quantity > 0 ? (
+                          {m.qtyDelta > 0 ? (
                             <ArrowDownToLine className="h-3 w-3 text-emerald-600" />
-                          ) : (
+                          ) : m.qtyDelta < 0 ? (
                             <ArrowUpFromLine className="h-3 w-3 text-red-600" />
+                          ) : (
+                            <ArrowLeftRight className="h-3 w-3 text-slate-500" />
                           )}
-                          {humanize(m.type)}
+                          {humanize(m.movementType)}
                         </span>
                       </TableCell>
-                      <TableCell className={"text-xs text-right font-semibold tabular-nums " + (m.quantity > 0 ? "text-emerald-600" : "text-red-600")}>
-                        {m.quantity > 0 ? "+" : ""}
-                        {m.quantity}
+                      <TableCell className={"text-xs text-right font-semibold tabular-nums " + (m.qtyDelta > 0 ? "text-emerald-600" : m.qtyDelta < 0 ? "text-red-600" : "text-slate-600")}>
+                        {m.qtyDelta > 0 ? "+" : ""}
+                        {m.qtyDelta}
                       </TableCell>
-                      <TableCell className="font-mono text-xs">{m.reference ?? "—"}</TableCell>
+                      <TableCell className="text-xs text-right tabular-nums">{m.qtyAfter}</TableCell>
+                      <TableCell className="font-mono text-xs">{m.refDisplay ?? m.refType ?? "—"}</TableCell>
                       <TableCell className="text-xs">{m.userName ?? "—"}</TableCell>
                       <TableCell className="text-xs text-muted-foreground">{m.reason ?? "—"}</TableCell>
                     </TableRow>

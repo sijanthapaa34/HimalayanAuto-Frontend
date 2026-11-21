@@ -11,7 +11,6 @@ import { pageItems, pageTotal, type PagedList } from "@/lib/pagination";
 import { DataTable } from "@/components/shared/data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { PageHeader } from "@/components/shared/page-header";
-import { StatCard } from "@/components/shared/stat-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -30,7 +29,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Truck, CheckCircle2, PauseCircle, PackagePlus, Pencil, UserPlus } from "lucide-react";
+import { Pencil, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 
 interface SupplierRow extends Supplier {
@@ -39,13 +38,6 @@ interface SupplierRow extends Supplier {
 
 const SUPPLIER_CATEGORIES = ["MOTORCYCLE", "PARTS", "ACCESSORIES", "OIL", "GENERAL"];
 const PAGE_SIZE = 12;
-
-interface SupplierStatistics {
-  total: number;
-  active: number;
-  inactive: number;
-  purchaseOrders: number;
-}
 
 export function SupplierFormDialog({
   open,
@@ -174,11 +166,6 @@ export function SuppliersView() {
       ),
   });
 
-  const { data: stats, isError: statsFailed, error: statsError } = useQuery({
-    queryKey: ["suppliers", "statistics"],
-    queryFn: () => api.get<SupplierStatistics>("/api/suppliers/statistics"),
-  });
-
   const items = pageItems(data);
   const totalItems = pageTotal(data);
 
@@ -194,23 +181,11 @@ export function SuppliersView() {
         }
       />
 
-      {statsFailed && (
-        <p role="alert" className="mb-3 text-xs text-red-600">
-          Could not load supplier statistics{statsError instanceof Error ? `: ${statsError.message}` : "."}
-        </p>
-      )}
       {listFailed && (
         <p role="alert" className="mb-3 text-xs text-red-600">
           Could not load suppliers{listError instanceof Error ? `: ${listError.message}` : "."}
         </p>
       )}
-
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-        <StatCard label="Total Suppliers" value={stats?.total ?? "—"} icon={Truck} />
-        <StatCard label="Active" value={stats?.active ?? "—"} icon={CheckCircle2} tone="success" />
-        <StatCard label="Inactive" value={stats?.inactive ?? "—"} icon={PauseCircle} tone={(stats?.inactive ?? 0) > 0 ? "warning" : "default"} />
-        <StatCard label="Purchase Orders" value={stats?.purchaseOrders ?? "—"} icon={PackagePlus} tone="brand" hint="Across all suppliers" />
-      </div>
 
       <DataTable
         columns={[

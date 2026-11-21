@@ -166,7 +166,7 @@ interface DashPayload {
 function useDashboard() {
   return useQuery<DashPayload>({
     queryKey: ["dashboard"],
-    queryFn: () => api.get<DashPayload>("/api/dashboard"),
+    queryFn: () => api.get<DashPayload>("/api/statistics/dashboard"),
     refetchInterval: 60_000,
   });
 }

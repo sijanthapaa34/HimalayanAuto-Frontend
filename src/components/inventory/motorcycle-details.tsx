@@ -197,8 +197,8 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
   return (
     <div>
       <PageHeader
-        title={`${m.brand} ${m.model} ${m.year}`}
-        description={`${m.color}${m.variant ? ` · ${m.variant}` : ""} · VIN ${m.vin}`}
+        title={`${m.brandName} ${m.modelName} ${m.year}`}
+        description={`${m.color}${m.variantName ? ` · ${m.variantName}` : ""} · VIN ${m.vin}`}
         onBack={() => navigate("motorcycles")}
         actions={
           <>
@@ -226,7 +226,7 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
              
             <img
               src={cover}
-              alt={`${m.brand} ${m.model} cover photo`}
+              alt={`${m.brandName} ${m.modelName} cover photo`}
               className="h-24 w-36 shrink-0 rounded object-cover border border-slate-200 bg-slate-50"
             />
           ) : (
@@ -234,9 +234,8 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
           )}
           <div className="flex-1 grid grid-cols-2 sm:grid-cols-4 gap-3 content-start text-xs">
             <Field label="Status"><StatusBadge value={m.status} /></Field>
-            <Field label="Engine No."><span className="font-mono">{m.engineNumber}</span></Field>
-            <Field label="Reg. No.">{m.regNumber ?? "Not registered"}</Field>
-            <Field label="Location">{m.location ?? "—"}</Field>
+            <Field label="Engine No."><span className="font-mono">{m.engineNo}</span></Field>
+            <Field label="Reg. No.">{m.regNo ?? "Not registered"}</Field>
             <Field label="Expected sale price">
               <span className="font-semibold">{formatNPR(finalPrice)}</span>
               {(m.discount || 0) > 0 && (
@@ -255,14 +254,13 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
           <CardHeader className="pb-2"><CardTitle className="text-sm">Specifications</CardTitle></CardHeader>
           <CardContent className="grid grid-cols-2 gap-x-4 gap-y-3 text-xs">
             <Field label="VIN / Chassis"><span className="font-mono">{m.vin}</span></Field>
-            <Field label="Engine number"><span className="font-mono">{m.engineNumber}</span></Field>
+            <Field label="Engine number"><span className="font-mono">{m.engineNo}</span></Field>
             <Field label="Color">{m.color}</Field>
             <Field label="Engine (cc)">{m.displacement ?? "—"}</Field>
-            <Field label="Variant">{m.variant ?? "—"}</Field>
+            <Field label="Variant">{m.variantName ?? "—"}</Field>
             <Field label="Warranty">{m.warranty ?? "—"}</Field>
             <Field label="Supplier">{m.supplier?.name ?? "—"}</Field>
             <Field label="Purchase date">{formatDate(m.purchaseDate)}</Field>
-            <Field label="Showroom location">{m.location ?? "—"}</Field>
             <Field label="Sold date">{formatDate(m.soldDate)}</Field>
             {m.description && <div className="col-span-2 rounded bg-slate-50 border p-2 text-slate-700">{m.description}</div>}
           </CardContent>

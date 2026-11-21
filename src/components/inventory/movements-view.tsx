@@ -5,12 +5,11 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, qs } from "@/lib/api";
-import { formatDateTime, humanize } from "@/lib/format";
-import type { InventoryMovement, Product } from "@/lib/types";
+import { formatDateTime, formatNPR, humanize } from "@/lib/format";
+import type { CreateStockMovementRequest, Product, StockMovement, StockMovementType } from "@/lib/types";
 import { pageItems, pageTotal, type PagedList } from "@/lib/pagination";
 import { DataTable } from "@/components/shared/data-table";
 import { PageHeader } from "@/components/shared/page-header";
-import { StatCard } from "@/components/shared/stat-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -29,44 +28,47 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  ArrowLeftRight,
   ArrowDownToLine,
   ArrowUpFromLine,
-  ClipboardList,
   SlidersHorizontal,
 } from "lucide-react";
 import { toast } from "sonner";
 import { ProductPicker } from "./product-picker";
 
-const MOVEMENT_TYPES = [
-  "PURCHASE_IN",
-  "SALE_OUT",
-  "SERVICE_USE",
-  "ADJUST_IN",
-  "ADJUST_OUT",
-  "RETURN_IN",
+const MOVEMENT_TYPES: StockMovementType[] = [
+  "RECEIVE",
+  "SALE",
+  "ISSUE",
+  "ADJUST",
+  "DAMAGE",
+  "TRANSFER",
+  "RETURN",
 ];
 
-interface MovementStatistics {
-  total: number;
-  incoming: number;
-  outgoing: number;
-  adjustments: number;
-}
+const PAGE_SIZE = 20;
 
-const PAGE_SIZE = 15;
-
-function typeBadge(type: string) {
-  const incoming = type.endsWith("_IN");
+function typeBadge(type: StockMovementType, qtyDelta: number) {
+  const incoming = qtyDelta > 0;
+  const outgoing = qtyDelta < 0;
   return (
     <span
       className={
         "inline-flex items-center gap-1 rounded border px-1.5 py-0 text-[11px] font-medium whitespace-nowrap " +
         (incoming
           ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-          : "border-red-200 bg-red-50 text-red-700")
+          : outgoing
+            ? "border-red-200 bg-red-50 text-red-700"
+            : "border-slate-200 bg-slate-50 text-slate-600")
       }
     >
-      {incoming ? <ArrowDownToLine className="h-3 w-3" /> : <ArrowUpFromLine className="h-3 w-3" />}
+      {incoming ? (
+        <ArrowDownToLine className="h-3 w-3" />
+      ) : outgoing ? (
+        <ArrowUpFromLine className="h-3 w-3" />
+      ) : (
+        <ArrowLeftRight className="h-3 w-3" />
+      )}
       {humanize(type)}
     </span>
   );
@@ -103,14 +105,16 @@ export function StockAdjustDialog({
     if (!reason.trim()) return toast.error("Reason is required for adjustments");
     if (wouldGoNegative) return toast.error("Adjustment would result in negative stock");
 
+    const request: CreateStockMovementRequest = {
+      itemId: active.id,
+      movementType: "ADJUST",
+      qtyDelta: n,
+      reason: reason.trim(),
+    };
+
     setSaving(true);
     try {
-      await api.post("/api/stock-movements", {
-        itemId: active.id,
-        movementType: n > 0 ? "ADJUST" : "ISSUE",
-        qty: Math.abs(n),
-        reason: reason.trim(),
-      });
+      await api.post("/api/stock-movements", request);
       toast.success(`Stock adjusted: ${n > 0 ? "+" : ""}${n} ${active.unit} for ${active.name}`);
       qc.invalidateQueries({ queryKey: ["movements"] });
       qc.invalidateQueries({ queryKey: ["products"] });
@@ -194,19 +198,14 @@ export function MovementsView() {
   const { data, isLoading, isError: listFailed, error: listError } = useQuery({
     queryKey: ["movements", page, typeFilter, search],
     queryFn: () =>
-      api.get<PagedList<InventoryMovement>>(
-        `/api/movements${qs({
-          type: typeFilter === "all" ? undefined : typeFilter,
+    api.get<PagedList<StockMovement>>(
+      `/api/stock-movements${qs({
+        type: typeFilter === "all" ? undefined : typeFilter,
           search: search.trim(),
           page,
           size: PAGE_SIZE,
         })}`
       ),
-  });
-
-  const { data: stats, isError: statsFailed, error: statsError } = useQuery({
-    queryKey: ["movements", "statistics"],
-    queryFn: () => api.get<MovementStatistics>("/api/movements/statistics"),
   });
 
   const items = pageItems(data);
@@ -224,51 +223,41 @@ export function MovementsView() {
         }
       />
 
-      {statsFailed && (
-        <p role="alert" className="mb-3 text-xs text-red-600">
-          Could not load movement statistics{statsError instanceof Error ? `: ${statsError.message}` : "."}
-        </p>
-      )}
       {listFailed && (
         <p role="alert" className="mb-3 text-xs text-red-600">
           Could not load stock movements{listError instanceof Error ? `: ${listError.message}` : "."}
         </p>
       )}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-        <StatCard label="Total Movements" value={stats?.total ?? "—"} icon={ClipboardList} />
-        <StatCard label="Incoming" value={stats?.incoming ?? "—"} icon={ArrowDownToLine} tone="success" />
-        <StatCard label="Outgoing" value={stats?.outgoing ?? "—"} icon={ArrowUpFromLine} tone="warning" />
-        <StatCard label="Adjustments" value={stats?.adjustments ?? "—"} icon={SlidersHorizontal} tone="brand" />
-      </div>
-
       <DataTable
         columns={[
           { key: "createdAt", header: "Date", render: (m) => <span className="text-xs whitespace-nowrap">{formatDateTime(m.createdAt)}</span> },
           {
-            key: "product",
-            header: "Product",
+            key: "item",
+            header: "Item",
             render: (m) => (
               <div className="min-w-0">
-                <p className="text-xs font-medium text-slate-800 truncate max-w-56">{m.product?.name ?? "—"}</p>
-                {m.product && <p className="font-mono text-[11px] text-muted-foreground">{m.product.sku}</p>}
+                <p className="text-xs font-medium text-slate-800 truncate max-w-56">{m.itemName}</p>
+                <p className="font-mono text-[11px] text-muted-foreground">{m.itemSku}</p>
               </div>
             ),
           },
-          { key: "type", header: "Type", render: (m) => typeBadge(m.type) },
+          { key: "movementType", header: "Type", render: (m) => typeBadge(m.movementType, m.qtyDelta) },
           {
-            key: "quantity",
+            key: "qtyDelta",
             header: "Qty",
             className: "text-right",
             render: (m) => (
-              <span className={"text-sm font-semibold tabular-nums " + (m.quantity > 0 ? "text-emerald-600" : "text-red-600")}>
-                {m.quantity > 0 ? "+" : ""}
-                {m.quantity}
+              <span className={"text-sm font-semibold tabular-nums " + (m.qtyDelta > 0 ? "text-emerald-600" : m.qtyDelta < 0 ? "text-red-600" : "text-slate-600")}>
+                {m.qtyDelta > 0 ? "+" : ""}
+                {m.qtyDelta}
               </span>
             ),
           },
-          { key: "reference", header: "Reference", render: (m) => <span className="font-mono text-xs">{m.reference ?? "—"}</span> },
+          { key: "qtyAfter", header: "Stock", className: "text-right", render: (m) => <span className="text-xs tabular-nums">{m.qtyAfter}</span> },
+          { key: "reference", header: "Reference", render: (m) => <span className="font-mono text-xs">{m.refDisplay ?? m.refType ?? "—"}</span> },
           { key: "userName", header: "User", render: (m) => <span className="text-xs">{m.userName ?? "—"}</span> },
+          { key: "unitCost", header: "Unit cost", className: "text-right", render: (m) => <span className="text-xs tabular-nums">{m.unitCost == null ? "—" : formatNPR(m.unitCost)}</span> },
           { key: "reason", header: "Reason", render: (m) => <span className="text-xs text-muted-foreground">{m.reason ?? "—"}</span> },
         ]}
         rows={items}

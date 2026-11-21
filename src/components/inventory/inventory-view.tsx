@@ -75,7 +75,7 @@ export function InventoryView() {
 
   const { data: stats, isError: statsFailed, error: statsError } = useQuery({
     queryKey: ["products", "statistics", tab],
-    queryFn: () => api.get<ProductStatistics>(`/api/inventory/statistics${qs({ itemType: tab })}`),
+    queryFn: () => api.get<ProductStatistics>(`/api/statistics/inventory${qs({ itemType: tab })}`),
   });
 
   const suppliersQ = useQuery({

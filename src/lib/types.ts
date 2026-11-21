@@ -84,21 +84,21 @@ export interface VehicleOwnership {
 
 export interface Motorcycle {
   id: string;
-  brand: string;
-  model: string;
+  brandName: string;
+  modelName: string;
   year: number;
+  modelYear?: number | null;
   displacement?: number | null;
   color: string;
-  variant?: string | null;
+  variantName?: string | null;
   vin: string;
-  engineNumber: string;
-  regNumber?: string | null;
+  engineNo: string;
+  regNo?: string | null;
   description?: string | null;
   costPrice: number;
   sellingPrice: number;
   discount: number;
   status: string;
-  location?: string | null;
   warranty?: string | null;
   supplierId?: string | null;
   supplier?: Supplier | null;
@@ -256,17 +256,37 @@ export interface PurchaseOrderRecord {
   createdAt: string;
 }
 
-export interface InventoryMovement {
+export type StockMovementType =
+  | "RECEIVE"
+  | "SALE"
+  | "ISSUE"
+  | "ADJUST"
+  | "DAMAGE"
+  | "TRANSFER"
+  | "RETURN";
+
+export interface StockMovement {
   id: string;
-  productId?: string | null;
-  product?: { id: string; name: string; sku: string; category: string } | null;
-  quantity: number;
-  type: string;
-  reference?: string | null;
-  reason?: string | null;
-  userId?: string | null;
+  itemId: string;
+  itemSku: string;
+  itemName: string;
+  movementType: StockMovementType;
+  qtyDelta: number;
+  qtyAfter: number;
+  refType?: string | null;
+  refDisplay?: string | null;
+  userId: string;
   userName?: string | null;
+  reason?: string | null;
+  unitCost?: number | null;
   createdAt: string;
+}
+
+export interface CreateStockMovementRequest {
+  itemId: string;
+  movementType: StockMovementType;
+  qtyDelta: number;
+  reason: string;
 }
 
 export interface PurchaseItem {

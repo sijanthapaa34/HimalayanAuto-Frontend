@@ -34,7 +34,7 @@ interface MotorcycleStatistics {
   delivered: number;
 }
 
-const PAGE_SIZE = 12;
+const PAGE_SIZE = 20;
 
 export function MotorcyclesView() {
   const navigate = useNav((s) => s.navigate);
@@ -61,7 +61,7 @@ export function MotorcyclesView() {
 
   const { data: stats, isError: statsFailed, error: statsError } = useQuery({
     queryKey: ["motorcycles", "statistics"],
-    queryFn: () => api.get<MotorcycleStatistics>("/api/motorcycles/statistics"),
+    queryFn: () => api.get<MotorcycleStatistics>("/api/statistics/motorcycle"),
   });
 
   const items = pageItems(data);
@@ -102,16 +102,16 @@ export function MotorcyclesView() {
             render: (m) => (
               <div className="min-w-0">
                 <p className="font-medium text-slate-800 truncate">
-                  {m.brand} {m.model} <span className="font-normal text-muted-foreground">{m.year}</span>
+                  {m.brandName} {m.modelName} <span className="font-normal text-muted-foreground">{m.year}</span>
                 </p>
-                {m.variant && <p className="text-[11px] text-muted-foreground">{m.variant}</p>}
+                {m.variantName && <p className="text-[11px] text-muted-foreground">{m.variantName}</p>}
               </div>
             ),
           },
           { key: "color", header: "Color", render: (m) => <span className="text-xs">{m.color}</span> },
           { key: "vin", header: "VIN / Chassis", render: (m) => <span className="font-mono text-xs">{m.vin}</span> },
-          { key: "engineNumber", header: "Engine No.", render: (m) => <span className="font-mono text-xs">{m.engineNumber}</span> },
-          { key: "regNumber", header: "Reg. No.", render: (m) => <span className="font-mono text-xs">{m.regNumber ?? "—"}</span> },
+          { key: "engineNumber", header: "Engine No.", render: (m) => <span className="font-mono text-xs">{m.engineNo}</span> },
+          { key: "regNumber", header: "Reg. No.", render: (m) => <span className="font-mono text-xs">{m.regNo ?? "—"}</span> },
           { key: "status", header: "Status", render: (m) => <StatusBadge value={m.status} /> },
           {
             key: "sellingPrice",
@@ -133,7 +133,6 @@ export function MotorcyclesView() {
             header: "Cost",
             render: (m) => <span className="text-xs">{formatNPR(m.costPrice)}</span>,
           },
-          { key: "location", header: "Location", render: (m) => <span className="text-xs">{m.location ?? "—"}</span> },
           {
             key: "actions",
             header: "",
