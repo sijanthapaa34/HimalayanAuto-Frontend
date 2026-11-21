@@ -70,7 +70,8 @@ export function InventoryView() {
 
   const brandsQ = useQuery({
     queryKey: ["inventory-brands", tab],
-    queryFn: () => api.get<string[]>(`/api/inventory/brands${qs({ itemType: tab })}`),
+    queryFn: () =>
+      api.get<Record<string, string>>(`/api/inventory/brands${qs({ itemType: tab })}`),
   });
 
   const { data: stats, isError: statsFailed, error: statsError } = useQuery({
@@ -262,8 +263,8 @@ export function InventoryView() {
                 <SelectTrigger className="h-8 w-36 text-xs"><SelectValue placeholder="Brand" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all" className="text-xs">All brands</SelectItem>
-                  {(brandsQ.data ?? []).map((brand) => (
-                    <SelectItem key={brand} value={brand} className="text-xs">{brand}</SelectItem>
+                  {Object.entries(brandsQ.data ?? {}).map(([slug, name]) => (
+                    <SelectItem key={slug} value={slug} className="text-xs">{name}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>

@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/select";
 import { Bike, CheckCircle2, Lock, BadgeCheck, Truck, Plus, Pencil } from "lucide-react";
 import { MotorcycleFormDialog } from "./motorcycle-form";
+import { toast } from "sonner";
 
 interface MotorcycleStatistics {
   totalUnits: number;
@@ -32,6 +33,19 @@ interface MotorcycleStatistics {
   reserved: number;
   sold: number;
   delivered: number;
+}
+
+interface MotorcycleListItem {
+  id: string;
+  stockId: string;
+  modelName: string;
+  color: string;
+  vin: string;
+  engineNo: string;
+  regNo: string | null;
+  status: string;
+  sellingPrice: number;
+  costPrice: number;
 }
 
 const PAGE_SIZE = 20;
@@ -44,11 +58,12 @@ export function MotorcyclesView() {
   const [search, setSearch] = useState("");
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Motorcycle | null>(null);
+  const [loadingEditId, setLoadingEditId] = useState<string | null>(null);
 
   const { data, isLoading, isError: listFailed, error: listError } = useQuery({
     queryKey: ["motorcycles", page, brandFilter, statusFilter, search],
     queryFn: () =>
-      api.get<PagedList<Motorcycle>>(
+      api.get<PagedList<MotorcycleListItem>>(
         `/api/motorcycles${qs({
           brand: brandFilter.trim() || undefined,
           status: statusFilter === "all" ? undefined : statusFilter,
@@ -67,6 +82,19 @@ export function MotorcyclesView() {
   const items = pageItems(data);
   const totalItems = pageTotal(data);
   const hasFilters = brandFilter.trim() !== "" || statusFilter !== "all" || search.trim() !== "";
+
+  async function editMotorcycle(id: string) {
+    setLoadingEditId(id);
+    try {
+      const fullMotorcycle = await api.get<Motorcycle>(`/api/motorcycles/${id}`);
+      setEditing(fullMotorcycle);
+      setFormOpen(true);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not load motorcycle");
+    } finally {
+      setLoadingEditId(null);
+    }
+  }
 
   return (
     <div>
@@ -97,36 +125,24 @@ export function MotorcyclesView() {
       <DataTable
         columns={[
           {
-            key: "model",
+            key: "modelName",
             header: "Model",
             render: (m) => (
               <div className="min-w-0">
-                <p className="font-medium text-slate-800 truncate">
-                  {m.brandName} {m.modelName} <span className="font-normal text-muted-foreground">{m.year}</span>
-                </p>
-                {m.variantName && <p className="text-[11px] text-muted-foreground">{m.variantName}</p>}
+                <p className="font-medium text-slate-800 truncate">{m.modelName}</p>
+                <p className="text-[11px] text-muted-foreground">{m.stockId}</p>
               </div>
             ),
           },
           { key: "color", header: "Color", render: (m) => <span className="text-xs">{m.color}</span> },
           { key: "vin", header: "VIN / Chassis", render: (m) => <span className="font-mono text-xs">{m.vin}</span> },
-          { key: "engineNumber", header: "Engine No.", render: (m) => <span className="font-mono text-xs">{m.engineNo}</span> },
-          { key: "regNumber", header: "Reg. No.", render: (m) => <span className="font-mono text-xs">{m.regNo ?? "—"}</span> },
+          { key: "engineNo", header: "Engine No.", render: (m) => <span className="font-mono text-xs">{m.engineNo}</span> },
+          { key: "regNo", header: "Reg. No.", render: (m) => <span className="font-mono text-xs">{m.regNo ?? "—"}</span> },
           { key: "status", header: "Status", render: (m) => <StatusBadge value={m.status} /> },
           {
             key: "sellingPrice",
             header: "Selling Price",
-            render: (m) => {
-              const final = m.sellingPrice - (m.discount || 0);
-              return (
-                <div className="text-xs">
-                  <span className="font-medium">{formatNPR(final)}</span>
-                  {(m.discount || 0) > 0 && (
-                    <span className="ml-1.5 text-[11px] text-muted-foreground line-through">{formatNPR(m.sellingPrice)}</span>
-                  )}
-                </div>
-              );
-            },
+            render: (m) => <span className="text-xs font-medium">{formatNPR(m.sellingPrice)}</span>,
           },
           {
             key: "costPrice",
@@ -146,12 +162,10 @@ export function MotorcyclesView() {
                   variant="ghost"
                   size="sm"
                   className="h-7 text-xs"
-                  onClick={() => {
-                    setEditing(m);
-                    setFormOpen(true);
-                  }}
+                  disabled={loadingEditId === m.id}
+                  onClick={() => void editMotorcycle(m.id)}
                 >
-                  <Pencil className="h-3 w-3 mr-1" /> Edit
+                  <Pencil className="h-3 w-3 mr-1" /> {loadingEditId === m.id ? "Loading" : "Edit"}
                 </Button>
               </div>
             ),

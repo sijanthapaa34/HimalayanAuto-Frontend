@@ -75,32 +75,41 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
   const [editOpen, setEditOpen] = useState(false);
   const [publishing, setPublishing] = useState(false);
 
-  const { data, isLoading } = useQuery({
+  const { data: m, isLoading, isError, error } = useQuery({
     queryKey: ["motorcycle", params.id],
-    queryFn: () => api.get<MotorcycleDetailData>(`/api/motorcycle-details?id=${params.id}`),
+    queryFn: () => api.get<Motorcycle>(`/api/motorcycles/${params.id}`),
     enabled: !!params.id,
   });
 
-  const m = data?.motorcycle;
+  const {
+    data: detailData,
+    isError: detailDataFailed,
+    error: detailDataError,
+  } = useQuery({
+    queryKey: ["motorcycle-details", params.id],
+    queryFn: () =>
+      api.get<MotorcycleDetailData>(`/api/motorcycle-details?id=${encodeURIComponent(params.id)}`),
+    enabled: !!params.id,
+  });
 
   const timeline = useMemo<TimelineEvent[]>(() => {
-    if (!data) return [];
+    if (!m) return [];
     const ev: TimelineEvent[] = [];
     ev.push({
-      date: data.motorcycle.createdAt,
+      date: m.createdAt,
       label: "Added to system",
-      detail: `Initial status: ${humanize(data.motorcycle.status)}`,
+      detail: `Initial status: ${humanize(m.status)}`,
       tone: "created",
     });
-    if (data.motorcycle.purchaseDate) {
+    if (m.purchaseDate) {
       ev.push({
-        date: data.motorcycle.purchaseDate,
+        date: m.purchaseDate,
         label: "Purchased / received",
-        detail: data.motorcycle.supplier?.name ? `From ${data.motorcycle.supplier.name}` : "Stock intake",
+        detail: m.supplier?.name ? `From ${m.supplier.name}` : "Stock intake",
         tone: "stock",
       });
     }
-    for (const si of data.saleItems) {
+    for (const si of detailData?.saleItems ?? []) {
       ev.push({
         date: si.sale.date,
         label: `Sold — ${si.sale.number}`,
@@ -108,32 +117,32 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
         tone: "sale",
       });
     }
-    for (const j of data.jobCards) {
+    for (const jobCard of detailData?.jobCards ?? []) {
       ev.push({
-        date: j.date,
-        label: `Service ${j.number}`,
-        detail: `${humanize(j.serviceType)} · ${humanize(j.status)}`,
+        date: jobCard.date,
+        label: `Service ${jobCard.number}`,
+        detail: `${humanize(jobCard.serviceType)} · ${humanize(jobCard.status)}`,
         tone: "service",
       });
     }
-    for (const o of data.ownerships) {
+    for (const ownership of detailData?.ownerships ?? []) {
       ev.push({
-        date: o.startDate,
-        label: `Ownership — ${o.customer?.name ?? "Customer"}`,
-        detail: o.regNumber ? `Registered as ${o.regNumber}` : "Ownership started",
+        date: ownership.startDate,
+        label: `Ownership — ${ownership.customer?.name ?? "Customer"}`,
+        detail: ownership.regNumber ? `Registered as ${ownership.regNumber}` : "Ownership started",
         tone: "owner",
       });
-      if (o.endDate) {
+      if (ownership.endDate) {
         ev.push({
-          date: o.endDate,
-          label: `Ownership ended — ${o.customer?.name ?? "Customer"}`,
+          date: ownership.endDate,
+          label: `Ownership ended — ${ownership.customer?.name ?? "Customer"}`,
           detail: "Transferred / resold",
           tone: "owner",
         });
       }
     }
     return ev.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-  }, [data]);
+  }, [m, detailData]);
 
   async function changeStatus(status: string) {
     if (!m || status === m.status) return;
@@ -145,6 +154,7 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
           : `Status updated to ${humanize(status)}`
       );
       qc.invalidateQueries({ queryKey: ["motorcycle", params.id] });
+      qc.invalidateQueries({ queryKey: ["motorcycle-details", params.id] });
       qc.invalidateQueries({ queryKey: ["motorcycles"] });
       qc.invalidateQueries({ queryKey: ["website-motorcycles"] });
       qc.invalidateQueries({ queryKey: ["website-overview"] });
@@ -173,6 +183,13 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
   if (isLoading) {
     return <div className="p-6 text-sm text-muted-foreground">Loading motorcycle...</div>;
   }
+  if (isError) {
+    return (
+      <div role="alert" className="p-6 text-sm text-red-600">
+        Could not load motorcycle{error instanceof Error ? `: ${error.message}` : "."}
+      </div>
+    );
+  }
   if (!m) {
     return (
       <EmptyState
@@ -189,7 +206,7 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
 
   const finalPrice = m.sellingPrice - (m.discount || 0);
   const expectedProfit = finalPrice - m.costPrice;
-  const currentOwner = data?.ownerships.find((o) => !o.endDate);
+  const currentOwner = detailData?.ownerships.find((ownership) => !ownership.endDate);
   const cover = parseImages(m.websiteImages)[0];
   const websitePublished = m.websiteStatus === "PUBLISHED";
   const websitePct = publicDiscountPercent(m);
@@ -197,7 +214,7 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
   return (
     <div>
       <PageHeader
-        title={`${m.brandName} ${m.modelName} ${m.year}`}
+        title={`${m.brandName} ${m.modelName} ${m.modelYear ?? m.year}`}
         description={`${m.color}${m.variantName ? ` · ${m.variantName}` : ""} · VIN ${m.vin}`}
         onBack={() => navigate("motorcycles")}
         actions={
@@ -218,6 +235,12 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
           </>
         }
       />
+
+      {detailDataFailed && (
+        <p role="alert" className="mb-3 text-xs text-red-600">
+          Could not load motorcycle history{detailDataError instanceof Error ? `: ${detailDataError.message}` : "."}
+        </p>
+      )}
 
       {/* Identity strip */}
       <Card className="border shadow-none mb-4">
@@ -349,41 +372,42 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
       </Card>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-4">
-        {/* Ownership history */}
         <Card className="border shadow-none">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm">Ownership History</CardTitle>
           </CardHeader>
           <CardContent>
-            {(data?.ownerships ?? []).length === 0 ? (
+            {(detailData?.ownerships ?? []).length === 0 ? (
               <p className="text-xs text-muted-foreground py-3 text-center">Still showroom stock — no owner yet.</p>
             ) : (
               <div className="space-y-2">
-                {(data?.ownerships ?? []).map((o) => {
-                  const current = !o.endDate;
+                {(detailData?.ownerships ?? []).map((ownership) => {
+                  const current = !ownership.endDate;
                   return (
                     <button
-                      key={o.id}
+                      key={ownership.id}
                       type="button"
                       className={
                         "w-full flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-xs " +
                         (current ? "border-orange-300 bg-orange-50/60" : "bg-white hover:bg-slate-50")
                       }
-                      onClick={() => o.customer && navigate("customer-details", { id: o.customer.id })}
+                      onClick={() => ownership.customer && navigate("customer-details", { id: ownership.customer.id })}
                     >
                       <div className="min-w-0">
                         <p className="font-medium text-slate-800 flex items-center gap-2">
-                          {o.customer?.name ?? "—"}
+                          {ownership.customer?.name ?? "—"}
                           {current && (
                             <Badge variant="outline" className="text-[10px] border-orange-300 text-orange-700 bg-white">Current owner</Badge>
                           )}
                         </p>
                         <p className="text-[11px] text-muted-foreground">
-                          {formatDate(o.startDate)} → {o.endDate ? formatDate(o.endDate) : "present"}
-                          {o.regNumber ? ` · Reg ${o.regNumber}` : ""}
+                          {formatDate(ownership.startDate)} → {ownership.endDate ? formatDate(ownership.endDate) : "present"}
+                          {ownership.regNumber ? ` · Reg ${ownership.regNumber}` : ""}
                         </p>
                       </div>
-                      {o.customer?.phone && <span className="font-mono text-[11px] text-muted-foreground shrink-0">{o.customer.phone}</span>}
+                      {ownership.customer?.phone && (
+                        <span className="font-mono text-[11px] text-muted-foreground shrink-0">{ownership.customer.phone}</span>
+                      )}
                     </button>
                   );
                 })}
@@ -392,11 +416,10 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
           </CardContent>
         </Card>
 
-        {/* Service history */}
         <Card className="border shadow-none">
           <CardHeader className="pb-2"><CardTitle className="text-sm">Service History</CardTitle></CardHeader>
           <CardContent>
-            {(data?.jobCards ?? []).length === 0 ? (
+            {(detailData?.jobCards ?? []).length === 0 ? (
               <p className="text-xs text-muted-foreground py-3 text-center">No service visits recorded for this bike.</p>
             ) : (
               <div className="max-h-60 overflow-y-auto rounded-md border bg-white">
@@ -411,13 +434,17 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {(data?.jobCards ?? []).map((j) => (
-                      <TableRow key={j.id} className="cursor-pointer" onClick={() => navigate("jobcard-details", { id: j.id })}>
-                        <TableCell className="text-xs font-medium">{j.number}</TableCell>
-                        <TableCell className="text-xs whitespace-nowrap">{formatDate(j.date)}</TableCell>
-                        <TableCell className="text-xs">{humanize(j.serviceType)}</TableCell>
-                        <TableCell><StatusBadge value={j.status} /></TableCell>
-                        <TableCell className="text-xs text-right font-medium">{formatNPR(j.total)}</TableCell>
+                    {(detailData?.jobCards ?? []).map((jobCard) => (
+                      <TableRow
+                        key={jobCard.id}
+                        className="cursor-pointer"
+                        onClick={() => navigate("jobcard-details", { id: jobCard.id })}
+                      >
+                        <TableCell className="text-xs font-medium">{jobCard.number}</TableCell>
+                        <TableCell className="text-xs whitespace-nowrap">{formatDate(jobCard.date)}</TableCell>
+                        <TableCell className="text-xs">{humanize(jobCard.serviceType)}</TableCell>
+                        <TableCell><StatusBadge value={jobCard.status} /></TableCell>
+                        <TableCell className="text-xs text-right font-medium">{formatNPR(jobCard.total)}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
