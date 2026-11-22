@@ -30,10 +30,10 @@ import { ProductFormDialog } from "./product-form";
 import { StockAdjustDialog } from "./movements-view";
 
 interface ProductStatistics {
-  total: number;
+  totalSpareParts: number;
   stockValue: number;
-  low: number;
-  out: number;
+  lowStock: number;
+  outOfStock: number;
 }
 
 const PAGE_SIZE = 12;
@@ -127,10 +127,10 @@ export function InventoryView() {
       )}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-        <StatCard label={tab === "SPARE_PART" ? "Total Spare Parts" : "Total Accessories"} value={stats?.total ?? "—"} icon={Package} />
+        <StatCard label={tab === "SPARE_PART" ? "Total Spare Parts" : "Total Accessories"} value={stats?.totalSpareParts ?? "—"} icon={Package} />
         <StatCard label="Stock Value (cost)" value={stats ? formatNPR(stats.stockValue) : "—"} icon={Wallet} tone="brand" hint="Stock qty × cost price" />
-        <StatCard label="Low Stock" value={stats?.low ?? "—"} icon={AlertTriangle} tone={(stats?.low ?? 0) > 0 ? "warning" : "default"} hint="At or below min level" />
-        <StatCard label="Out of Stock" value={stats?.out ?? "—"} icon={PackageX} tone={(stats?.out ?? 0) > 0 ? "danger" : "success"} hint="Needs restocking" />
+        <StatCard label="Low Stock" value={stats?.lowStock ?? "—"} icon={AlertTriangle} tone={(stats?.lowStock ?? 0) > 0 ? "warning" : "default"} hint="At or below min level" />
+        <StatCard label="Out of Stock" value={stats?.outOfStock ?? "—"} icon={PackageX} tone={(stats?.outOfStock ?? 0) > 0 ? "danger" : "success"} hint="Needs restocking" />
       </div>
 
       <Tabs value={tab} onValueChange={(v) => { setTab(v as "SPARE_PART" | "ACCESSORY"); setBrandFilter("all"); setPage(0); }} className="space-y-3">
