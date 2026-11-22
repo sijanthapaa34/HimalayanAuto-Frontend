@@ -52,7 +52,7 @@ const PAGE_SIZE = 20;
 
 export function MotorcyclesView() {
   const navigate = useNav((s) => s.navigate);
-  const [brandFilter, setBrandFilter] = useState("");
+  const [brandFilter, setBrandFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [page, setPage] = useState(0);
   const [search, setSearch] = useState("");
@@ -65,7 +65,7 @@ export function MotorcyclesView() {
     queryFn: () =>
       api.get<PagedList<MotorcycleListItem>>(
         `/api/motorcycles${qs({
-          brand: brandFilter.trim() || undefined,
+          brand: brandFilter === "all" ? undefined : brandFilter,
           status: statusFilter === "all" ? undefined : statusFilter,
           search: search.trim(),
           page,
@@ -79,9 +79,14 @@ export function MotorcyclesView() {
     queryFn: () => api.get<MotorcycleStatistics>("/api/statistics/motorcycle"),
   });
 
+  const brandsQ = useQuery({
+    queryKey: ["motorcycle-brand-slugs"],
+    queryFn: () => api.get<Record<string, string>>("/api/motorcycles/brands"),
+  });
+
   const items = pageItems(data);
   const totalItems = pageTotal(data);
-  const hasFilters = brandFilter.trim() !== "" || statusFilter !== "all" || search.trim() !== "";
+  const hasFilters = brandFilter !== "all" || statusFilter !== "all" || search.trim() !== "";
 
   async function editMotorcycle(id: string) {
     setLoadingEditId(id);
@@ -192,13 +197,17 @@ export function MotorcyclesView() {
             <Button size="sm" className="h-8 text-xs" onClick={() => { setEditing(null); setFormOpen(true); }}>
               <Plus className="h-3.5 w-3.5 mr-1.5" /> Add Motorcycle
             </Button>
-            <Input
-              value={brandFilter}
-              onChange={(e) => { setBrandFilter(e.target.value); setPage(0); }}
-              placeholder="Filter brand"
-              aria-label="Filter by brand"
-              className="h-8 w-36 text-xs"
-            />
+            <Select value={brandFilter} onValueChange={(value) => { setBrandFilter(value); setPage(0); }}>
+              <SelectTrigger className="h-8 w-36 text-xs" aria-label="Filter by brand">
+                <SelectValue placeholder="Brand" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all" className="text-xs">All brands</SelectItem>
+                {Object.entries(brandsQ.data ?? {}).map(([slug, name]) => (
+                  <SelectItem key={slug} value={slug} className="text-xs">{name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <Select value={statusFilter} onValueChange={(value) => { setStatusFilter(value); setPage(0); }}>
               <SelectTrigger className="h-8 w-40 text-xs"><SelectValue placeholder="Status" /></SelectTrigger>
               <SelectContent>

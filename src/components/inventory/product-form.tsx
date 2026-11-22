@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, qs } from "@/lib/api";
 import { toProduct } from "@/lib/inventory";
 import { productFinalPrice, formatNPR } from "@/lib/format";
 import type { InventoryItemRecord, Product, Supplier } from "@/lib/types";
@@ -26,41 +26,29 @@ import {
   Select,
   SelectContent,
   SelectItem,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
 
-export const SUBCATEGORIES = [
-  "Engine Oil",
-  "Filters",
-  "Ignition",
-  "Clutch",
-  "Brakes",
-  "Drive",
-  "Suspension",
-  "Tyres",
-  "Wheels",
-  "Electrical",
-  "Cables",
-  "Fluids",
-  "Helmets",
-  "Riding Gear",
-  "Luggage",
-  "Protection",
-];
 
 const COMPATIBLE_BRAND_OPTIONS = ["CFMoto", "KTM", "Royal Enfield", "Universal"];
 
 interface FormState {
   name: string;
   sku: string;
+  manufacturerPartNo: string;
+  imageUrl: string;
   barcode: string;
   category: string;
   subCategory: string;
   brand: string;
-  size: string;
-  material: string;
+  brandSlug: string;
+  brandIsNew: boolean;
+  brandLogoUrl: string;
+  brandDescription: string;
+  brandDisplayOrder: string;
   warrantyMonths: string;
   unit: string;
   description: string;
@@ -74,23 +62,44 @@ interface FormState {
   minSellingPrice: string;
   stock: string;
   minStock: string;
+  maxStock: string;
   location: string;
+  secondaryLocation: string;
+  categorySlug: string;
+  subcategorySlug: string;
   variants: VariantForm[];
+  attributes: AttributeRow[];
 }
 
 interface VariantForm {
   key: string;
   color: string;
+  colorHex: string;
+  size: string;
+  barcode: string;
   stock: string;
   costPrice: string;
   sellingPrice: string;
+  minPrice: string;
+}
+
+interface AttributeRow {
+  key: string;
+  name: string;
+  value: string;
 }
 
 let variantKeySequence = 0;
+let attributeKeySequence = 0;
 
 function nextVariantKey() {
   variantKeySequence += 1;
   return `color-${variantKeySequence}`;
+}
+
+function nextAttributeKey() {
+  attributeKeySequence += 1;
+  return `attribute-${attributeKeySequence}`;
 }
 
 function generatedVariantSku(prefix: string, color: string) {
@@ -99,16 +108,29 @@ function generatedVariantSku(prefix: string, color: string) {
   return suffix ? `${normalizedPrefix}-${suffix}` : "";
 }
 
+function parseAttributeValue(value: string): string | number | boolean {
+  const trimmed = value.trim();
+  if (/^(true|false)$/i.test(trimmed)) return trimmed.toLowerCase() === "true";
+  if (/^-?\d+(?:\.\d+)?$/.test(trimmed)) return Number(trimmed);
+  return trimmed;
+}
+
 function emptyForm(defaultCategory: string): FormState {
+  const category = defaultCategory === "ACCESSORY" ? "ACCESSORY" : "SPARE_PART";
   return {
     name: "",
     sku: "",
+    manufacturerPartNo: "",
+    imageUrl: "",
     barcode: "",
-    category: defaultCategory === "ACCESSORY" ? "ACCESSORY" : "SPARE_PART",
+    category,
     subCategory: "",
     brand: "",
-    size: "",
-    material: "",
+    brandSlug: "",
+    brandIsNew: false,
+    brandLogoUrl: "",
+    brandDescription: "",
+    brandDisplayOrder: "",
     warrantyMonths: "",
     unit: "pcs",
     description: "",
@@ -122,8 +144,13 @@ function emptyForm(defaultCategory: string): FormState {
     minSellingPrice: "",
     stock: "0",
     minStock: "5",
+    maxStock: "",
     location: "",
-    variants: [{ key: "color-initial", color: "", stock: "0", costPrice: "", sellingPrice: "" }],
+    secondaryLocation: "",
+    categorySlug: "",
+    subcategorySlug: "",
+    variants: [{ key: "color-initial", color: "", colorHex: "", size: "", barcode: "", stock: "0", costPrice: "", sellingPrice: "", minPrice: "" }],
+    attributes: [],
   };
 }
 
@@ -144,26 +171,36 @@ export function ProductFormDialog({
   const [form, setForm] = useState<FormState>(emptyForm(defaultCategory));
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [newBrandOpen, setNewBrandOpen] = useState(false);
+  const [newBrandName, setNewBrandName] = useState("");
+  const [newBrandLogoUrl, setNewBrandLogoUrl] = useState("");
+  const [newBrandDescription, setNewBrandDescription] = useState("");
+  const [newBrandDisplayOrder, setNewBrandDisplayOrder] = useState("");
 
   useEffect(() => {
     if (!open) return;
-    setErrors({});
-    if (product) {
-      let brands: string[] = [];
-      try {
-        brands = JSON.parse(product.compatibleBrands || "[]");
-      } catch {
-        brands = [];
-      }
-      setForm({
+    const resetTimer = window.setTimeout(() => {
+      if (product) {
+        let brands: string[] = [];
+        try {
+          brands = JSON.parse(product.compatibleBrands || "[]");
+        } catch {
+          brands = [];
+        }
+        setForm({
         name: product.name,
         sku: product.sku,
+        manufacturerPartNo: product.sku,
+        imageUrl: "",
         barcode: product.barcode ?? "",
         category: product.category === "ACCESSORY" ? "ACCESSORY" : "SPARE_PART",
         subCategory: product.subCategory ?? "",
         brand: product.brand ?? "",
-        size: product.size ?? "",
-        material: product.material ?? "",
+        brandSlug: "",
+        brandIsNew: false,
+        brandLogoUrl: "",
+        brandDescription: "",
+        brandDisplayOrder: "",
         warrantyMonths: product.warrantyMonths == null ? "" : String(product.warrantyMonths),
         unit: product.unit,
         description: product.description ?? "",
@@ -177,24 +214,60 @@ export function ProductFormDialog({
         minSellingPrice: product.minSellingPrice != null ? String(product.minSellingPrice) : "",
         stock: String(product.stock),
         minStock: String(product.minStock),
+        maxStock: "",
         location: product.location ?? "",
+        secondaryLocation: "",
+        categorySlug: product.category === "ACCESSORY" ? "accessories" : "spare-parts",
+        subcategorySlug: "",
         variants: [{
           key: nextVariantKey(),
           color: product.color ?? "",
+          colorHex: "",
+          size: product.size ?? "",
+          barcode: product.barcode ?? "",
           stock: String(product.stock),
           costPrice: String(product.costPrice ?? 0),
           sellingPrice: String(product.sellingPrice ?? 0),
+          minPrice: product.minSellingPrice != null ? String(product.minSellingPrice) : "",
         }],
-      });
-    } else {
-      setForm(emptyForm(defaultCategory));
-    }
+        attributes: [],
+        });
+      } else {
+        setForm(emptyForm(defaultCategory));
+      }
+    }, 0);
+    return () => window.clearTimeout(resetTimer);
   }, [open, product?.id]);
 
   const suppliersQ = useQuery({
     queryKey: ["suppliers"],
     queryFn: () => api.get<Supplier[]>("/api/suppliers"),
     enabled: open,
+  });
+
+  const brandsQ = useQuery({
+    queryKey: ["inventory-brands", form.category],
+    queryFn: () =>
+      api.get<Record<string, string>>(`/api/inventory/brands?itemType=${encodeURIComponent(form.category)}`),
+    enabled: open && !product,
+  });
+
+  const categoriesQ = useQuery({
+    queryKey: ["inventory-categories", form.category],
+    queryFn: () =>
+      api.get<Record<string, string>>(
+        `/api/inventory/categories${qs({ itemType: form.category })}`,
+      ),
+    enabled: open && !product,
+  });
+
+  const subcategoriesQ = useQuery({
+    queryKey: ["inventory-subcategories", form.category, form.categorySlug],
+    queryFn: () =>
+      api.get<Record<string, string>>(
+        `/api/inventory/categories/${encodeURIComponent(form.categorySlug)}/subcategories${qs({ itemType: form.category })}`,
+      ),
+    enabled: open && !product && !!form.categorySlug,
   });
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) =>
@@ -209,7 +282,7 @@ export function ProductFormDialog({
   const addVariant = () =>
     setForm((f) => ({
       ...f,
-      variants: [...f.variants, { key: nextVariantKey(), color: "", stock: "0", costPrice: "", sellingPrice: "" }],
+      variants: [...f.variants, { key: nextVariantKey(), color: "", colorHex: "", size: "", barcode: "", stock: "0", costPrice: "", sellingPrice: "", minPrice: "" }],
     }));
 
   const removeVariant = (key: string) =>
@@ -217,6 +290,71 @@ export function ProductFormDialog({
       ...f,
       variants: f.variants.filter((variant) => variant.key !== key),
     }));
+
+  const addAttribute = () =>
+    setForm((f) => ({
+      ...f,
+      attributes: [...f.attributes, { key: nextAttributeKey(), name: "", value: "" }],
+    }));
+
+  const updateAttribute = (key: string, patch: Partial<AttributeRow>) =>
+    setForm((f) => ({
+      ...f,
+      attributes: f.attributes.map((attribute) =>
+        attribute.key === key ? { ...attribute, ...patch } : attribute,
+      ),
+    }));
+
+  const removeAttribute = (key: string) =>
+    setForm((f) => ({
+      ...f,
+      attributes: f.attributes.filter((attribute) => attribute.key !== key),
+    }));
+
+  function openNewBrandDialog() {
+    setNewBrandName("");
+    setNewBrandLogoUrl("");
+    setNewBrandDescription("");
+    setNewBrandDisplayOrder("");
+    setErrors((current) => ({ ...current, brand: "" }));
+    setNewBrandOpen(true);
+  }
+
+  function cancelNewBrand() {
+    setNewBrandOpen(false);
+    setNewBrandName("");
+    setNewBrandLogoUrl("");
+    setNewBrandDescription("");
+    setNewBrandDisplayOrder("");
+  }
+
+  function saveNewBrand() {
+    const name = newBrandName.trim();
+    if (!name) {
+      setErrors((current) => ({ ...current, brand: "Brand is required" }));
+      return;
+    }
+    if (name.length > 100) {
+      setErrors((current) => ({ ...current, brand: "Brand name cannot exceed 100 characters" }));
+      return;
+    }
+    if (newBrandDisplayOrder !== "" &&
+      (!Number.isInteger(Number(newBrandDisplayOrder)) || Number(newBrandDisplayOrder) < 0)) {
+      toast.error("Display order must be a whole number of 0 or more");
+      return;
+    }
+    setErrors((current) => ({ ...current, brand: "" }));
+    setForm((current) => ({
+      ...current,
+      brand: name,
+      brandSlug: "",
+      brandIsNew: true,
+      brandLogoUrl: newBrandLogoUrl.trim(),
+      brandDescription: newBrandDescription.trim(),
+      brandDisplayOrder: newBrandDisplayOrder,
+    }));
+    setNewBrandOpen(false);
+  }
 
   const selling = Number(form.sellingPrice) || 0;
   const discountValue = Number(form.discountValue) || 0;
@@ -233,6 +371,32 @@ export function ProductFormDialog({
     const errs: Record<string, string> = {};
     if (!form.name.trim()) errs.name = "Name is required";
     if (!form.sku.trim()) errs.sku = "SKU is required";
+    if (!product && !form.brand.trim()) errs.brand = "Brand is required";
+    if (!product && !form.categorySlug) errs.category = "Category is required";
+    if (!product && !form.subCategory.trim()) errs.subCategory = "Sub-category is required";
+    if (!product) {
+      const attributeNames = new Set<string>();
+      form.attributes.forEach((attribute) => {
+        const name = attribute.name.trim();
+        if (!name) errs[`attribute-name-${attribute.key}`] = "Attribute name is required";
+        if (name && attributeNames.has(name.toLowerCase()))
+          errs[`attribute-name-${attribute.key}`] = "Attribute names must be unique";
+        if (name) attributeNames.add(name.toLowerCase());
+      });
+    }
+    if (!product && form.sku.trim().length > 20) errs.sku = "SKU prefix cannot exceed 20 characters";
+    if (!product && form.manufacturerPartNo.trim().length > 60)
+      errs.manufacturerPartNo = "Manufacturer part number cannot exceed 60 characters";
+    if (!product && form.location.trim().length > 40)
+      errs.location = "Location cannot exceed 40 characters";
+    if (!product && form.secondaryLocation.trim().length > 40)
+      errs.secondaryLocation = "Secondary location cannot exceed 40 characters";
+    if (form.minStock !== "" &&
+      (!Number.isInteger(Number(form.minStock)) || Number(form.minStock) < 0))
+      errs.minStock = "Min stock must be a whole number of 0 or more";
+    if (!product && form.maxStock !== "" &&
+      (!Number.isInteger(Number(form.maxStock)) || Number(form.maxStock) < 0))
+      errs.maxStock = "Max stock must be a whole number of 0 or more";
     if (product && form.sellingPrice !== "" && (isNaN(Number(form.sellingPrice)) || Number(form.sellingPrice) < 0))
       errs.sellingPrice = "Enter a valid price";
     if (form.discountType === "PERCENT" && discountValue > 100)
@@ -247,11 +411,25 @@ export function ProductFormDialog({
       form.variants.forEach((variant) => {
         const color = variant.color.trim();
         if (!color) errs[`color-${variant.key}`] = "Color is required";
+        if (form.category === "ACCESSORY" && !variant.size.trim())
+          errs[`size-${variant.key}`] = "Size is required";
+        if (variant.colorHex.trim() && !/^#[0-9A-Fa-f]{6}$/.test(variant.colorHex.trim()))
+          errs[`colorHex-${variant.key}`] = "Use hex format such as #000000";
+        if (variant.barcode.trim().length > 48)
+          errs[`barcode-${variant.key}`] = "Barcode cannot exceed 48 characters";
         const normalizedColor = color.toLocaleLowerCase();
-        if (color && colors.has(normalizedColor)) errs[`color-${variant.key}`] = "Each color must be unique";
-        colors.add(normalizedColor);
+        const variantIdentity = form.category === "ACCESSORY"
+          ? `${normalizedColor}:${variant.size.trim().toLocaleLowerCase()}`
+          : normalizedColor;
+        if (color && colors.has(variantIdentity))
+          errs[`color-${variant.key}`] = "Each color and size combination must be unique";
+        colors.add(variantIdentity);
 
-        const sku = generatedVariantSku(form.sku, color);
+        const sizeSuffix = form.category === "ACCESSORY"
+          ? variant.size.trim().toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/^-|-$/g, "")
+          : "";
+        const baseSku = generatedVariantSku(form.sku, color);
+        const sku = sizeSuffix ? `${baseSku}-${sizeSuffix}` : baseSku;
         if (sku.length > 48) errs[`color-${variant.key}`] = "Generated SKU exceeds 48 characters";
 
         const quantity = Number(variant.stock);
@@ -282,8 +460,6 @@ export function ProductFormDialog({
       category: form.category,
       subCategory: form.subCategory || null,
       brand: form.brand || null,
-      size: form.size.trim() || null,
-      material: form.material.trim() || null,
       warrantyMonths: form.warrantyMonths === "" ? null : Number(form.warrantyMonths),
       unit: form.unit.trim() || "pcs",
       description: form.description || null,
@@ -315,35 +491,58 @@ export function ProductFormDialog({
         qc.invalidateQueries({ queryKey: ["website-overview"] });
         onSaved?.(res.product);
       } else {
-        const attributes = {
-          subCategory: form.subCategory || null,
-          unit: form.unit.trim() || "pcs",
-          compatibleBrands: form.compatibleBrands,
-          discountType: form.discountType,
-          discountValue,
-          status: form.status,
-          minSellingPrice: form.minSellingPrice === "" ? null : Number(form.minSellingPrice),
-        };
-        const created = await api.post<InventoryItemRecord[]>("/api/inventory/variants", {
-          itemType: form.category,
-          skuPrefix: form.sku.trim(),
-          name: form.name.trim(),
-          brand: form.brand.trim() || null,
-          size: form.size.trim() || null,
-          material: form.material.trim() || null,
-          warrantyMonths: form.warrantyMonths === "" ? null : Number(form.warrantyMonths),
-          description: form.description.trim() || null,
-          defaultSupplierId: form.supplierId || null,
-          minStock: Number(form.minStock) || 0,
-          location: form.location.trim() || null,
-          attributes,
+        const attributes = Object.fromEntries(
+          form.attributes
+            .filter((attribute) => attribute.name.trim())
+            .map((attribute) => [
+              attribute.name.trim(),
+              parseAttributeValue(attribute.value),
+            ]),
+        );
+        const created = await api.post<InventoryItemRecord[]>("/api/inventory", {
+          brand: {
+            name: form.brand.trim(),
+            logoUrl: form.brandIsNew && form.brandLogoUrl ? form.brandLogoUrl : null,
+            description: form.brandIsNew && form.brandDescription ? form.brandDescription : null,
+            displayOrder: form.brandIsNew && form.brandDisplayOrder !== ""
+              ? Number(form.brandDisplayOrder)
+              : null,
+          },
+          category: {
+            itemType: form.category,
+            slug: form.categorySlug,
+          },
+          subcategory: {
+            slug: form.subcategorySlug,
+          },
+          product: {
+            name: form.name.trim(),
+            manufacturerPartNo: form.manufacturerPartNo.trim() || form.sku.trim(),
+            minStock: Number(form.minStock) || 0,
+            maxStock: form.maxStock === "" ? null : Number(form.maxStock),
+            skuPrefix: form.sku.trim(),
+            location: form.location.trim() || null,
+            secondaryLocation: form.secondaryLocation.trim() || null,
+            warrantyMonths: form.warrantyMonths === "" ? null : Number(form.warrantyMonths),
+            imageUrl: form.imageUrl.trim() || null,
+            description: form.description.trim() || null,
+            attributes,
+            defaultSupplierId: form.supplierId || null,
+            isPublished: form.status === "ACTIVE",
+          },
           variants: form.variants.map((variant) => ({
             color: variant.color.trim(),
-            quantity: Number(variant.stock),
+            colorHex: variant.colorHex.trim() || null,
+            size: form.category === "ACCESSORY" ? (variant.size.trim() || null) : null,
+            barcode: variant.barcode.trim() || null,
+            initialQuantity: Number(variant.stock),
             costPrice: Number(variant.costPrice),
             sellingPrice: Number(variant.sellingPrice),
-            minPrice: form.minSellingPrice === "" ? null : Number(form.minSellingPrice),
+            minPrice: variant.minPrice === ""
+              ? (form.minSellingPrice === "" ? null : Number(form.minSellingPrice))
+              : Number(variant.minPrice),
           })),
+          compatibilities: [],
         });
         toast.success(`Created ${created.length} color variant${created.length === 1 ? "" : "s"}`);
         qc.invalidateQueries({ queryKey: ["products"] });
@@ -365,6 +564,7 @@ export function ProductFormDialog({
     errors[k] ? <p className="text-[11px] text-red-600">{errors[k]}</p> : null;
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl max-h-[92vh] overflow-y-auto">
         <DialogHeader>
@@ -388,6 +588,19 @@ export function ProductFormDialog({
                 <Input className="h-8 text-sm font-mono" value={form.sku} onChange={(e) => set("sku", e.target.value)} placeholder="e.g. FLT-OIL-450NK" />
                 {err("sku")}
               </div>
+              {!product && (
+                <>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Manufacturer part number</Label>
+                    <Input className="h-8 text-sm font-mono" value={form.manufacturerPartNo} onChange={(e) => set("manufacturerPartNo", e.target.value)} placeholder="Optional" />
+                    {err("manufacturerPartNo")}
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Image URL</Label>
+                    <Input className="h-8 text-sm" value={form.imageUrl} onChange={(e) => set("imageUrl", e.target.value)} placeholder="https://..." />
+                  </div>
+                </>
+              )}
               {product && (
                 <div className="space-y-1">
                   <Label className="text-xs">Barcode</Label>
@@ -396,7 +609,19 @@ export function ProductFormDialog({
               )}
               <div className="space-y-1">
                 <Label className="text-xs">Category</Label>
-                <Select value={form.category} onValueChange={(v) => set("category", v)}>
+                <Select
+                  value={form.category}
+                  onValueChange={(v) => setForm((current) => ({
+                    ...current,
+                    category: v,
+                    categorySlug: "",
+                    subcategorySlug: "",
+                    subCategory: "",
+                    brand: "",
+                    brandSlug: "",
+                    brandIsNew: false,
+                  }))}
+                >
                   <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="SPARE_PART" className="text-xs">Spare Part</SelectItem>
@@ -405,28 +630,100 @@ export function ProductFormDialog({
                 </Select>
               </div>
               <div className="space-y-1">
+                <Label className="text-xs">Inventory category *</Label>
+                {product ? (
+                  <Input className="h-8 text-sm" value={form.categorySlug} disabled />
+                ) : (
+                  <Select
+                    value={form.categorySlug || "__none"}
+                    onValueChange={(slug) => setForm((current) => ({
+                      ...current,
+                      categorySlug: slug === "__none" ? "" : slug,
+                      subcategorySlug: "",
+                      subCategory: "",
+                    }))}
+                  >
+                    <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Select category" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none" className="text-xs">— Select category —</SelectItem>
+                      {Object.entries(categoriesQ.data ?? {}).map(([slug, name]) => (
+                        <SelectItem key={slug} value={slug} className="text-xs">{name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+                {!product && err("category")}
+              </div>
+              <div className="space-y-1">
                 <Label className="text-xs">Sub-category</Label>
-                <Select value={form.subCategory || "__none"} onValueChange={(v) => set("subCategory", v === "__none" ? "" : v)}>
-                  <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Select" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__none" className="text-xs">— None —</SelectItem>
-                    {SUBCATEGORIES.map((s) => (
-                      <SelectItem key={s} value={s} className="text-xs">{s}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                {product ? (
+                  <Input className="h-8 text-sm" value={form.subCategory || form.subcategorySlug} disabled />
+                ) : (
+                  <Select
+                    value={form.subcategorySlug || "__none"}
+                    onValueChange={(slug) => setForm((current) => ({
+                      ...current,
+                      subcategorySlug: slug === "__none" ? "" : slug,
+                      subCategory: slug === "__none" ? "" : subcategoriesQ.data?.[slug] ?? "",
+                    }))}
+                    disabled={!form.categorySlug}
+                  >
+                    <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Select sub-category" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none" className="text-xs">— None —</SelectItem>
+                      {Object.entries(subcategoriesQ.data ?? {}).map(([slug, name]) => (
+                        <SelectItem key={slug} value={slug} className="text-xs">{name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+                {!product && err("subCategory")}
               </div>
               <div className="space-y-1">
                 <Label className="text-xs">Brand</Label>
-                <Input className="h-8 text-sm" value={form.brand} onChange={(e) => set("brand", e.target.value)} placeholder="e.g. CFMoto" />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Size</Label>
-                <Input maxLength={60} className="h-8 text-sm" value={form.size} onChange={(e) => set("size", e.target.value)} placeholder="Optional" />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Material</Label>
-                <Input maxLength={100} className="h-8 text-sm" value={form.material} onChange={(e) => set("material", e.target.value)} placeholder="Optional" />
+                {product ? (
+                  <Input className="h-8 text-sm" value={form.brand} onChange={(e) => set("brand", e.target.value)} placeholder="e.g. CFMoto" />
+                ) : (
+                  <Select
+                    value={form.brandIsNew ? "__new_brand_selected" : form.brandSlug || "__none"}
+                    onValueChange={(value) => {
+                      if (value === "__new_brand") {
+                        openNewBrandDialog();
+                        return;
+                      }
+                      if (value === "__new_brand_selected") return;
+                      if (value === "__none") {
+                        setForm((current) => ({
+                          ...current,
+                          brand: "",
+                          brandSlug: "",
+                          brandIsNew: false,
+                        }));
+                        return;
+                      }
+                      setForm((current) => ({
+                        ...current,
+                        brand: brandsQ.data?.[value] ?? "",
+                        brandSlug: value,
+                        brandIsNew: false,
+                      }));
+                    }}
+                  >
+                    <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Select brand" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none" className="text-xs">— No brand —</SelectItem>
+                      {form.brandIsNew && form.brand && (
+                        <SelectItem value="__new_brand_selected" className="text-xs">New: {form.brand}</SelectItem>
+                      )}
+                      {Object.entries(brandsQ.data ?? {}).map(([slug, name]) => (
+                        <SelectItem key={slug} value={slug} className="text-xs">{name}</SelectItem>
+                      ))}
+                      <SelectSeparator />
+                      <SelectItem value="__new_brand" className="text-xs">+ New brand</SelectItem>
+                    </SelectContent>
+                  </Select>
+                )}
+                {err("brand")}
               </div>
               <div className="space-y-1">
                 <Label className="text-xs">Warranty (months)</Label>
@@ -486,6 +783,51 @@ export function ProductFormDialog({
               <Label className="text-xs">Description</Label>
               <Textarea className="text-sm min-h-14" value={form.description} onChange={(e) => set("description", e.target.value)} placeholder="Optional notes" />
             </div>
+            {!product && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs">Attributes</Label>
+                  <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={addAttribute}>
+                    <Plus className="h-3 w-3 mr-1" /> Add attribute
+                  </Button>
+                </div>
+                {form.attributes.length === 0 && (
+                  <p className="text-[11px] text-muted-foreground">
+                    Optional. Add fields such as shellMaterial, visorType or material.
+                  </p>
+                )}
+                <div className="space-y-2">
+                  {form.attributes.map((attribute) => (
+                    <div key={attribute.key} className="grid grid-cols-[1fr_1fr_auto] gap-2">
+                      <div className="space-y-1">
+                        <Input
+                          className="h-8 text-sm"
+                          value={attribute.name}
+                          onChange={(e) => updateAttribute(attribute.key, { name: e.target.value })}
+                          placeholder="Attribute name"
+                        />
+                        {err(`attribute-name-${attribute.key}`)}
+                      </div>
+                      <Input
+                        className="h-8 text-sm"
+                        value={attribute.value}
+                        onChange={(e) => updateAttribute(attribute.key, { value: e.target.value })}
+                        placeholder="Value"
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 text-xs text-red-600"
+                        onClick={() => removeAttribute(attribute.key)}
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </section>
 
           {!product && (
@@ -501,6 +843,10 @@ export function ProductFormDialog({
               </div>
               {form.variants.map((variant) => {
                 const generatedSku = generatedVariantSku(form.sku, variant.color);
+                const sizeSku = form.category === "ACCESSORY"
+                  ? variant.size.trim().toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/^-|-$/g, "")
+                  : "";
+                const fullGeneratedSku = sizeSku ? `${generatedSku}-${sizeSku}` : generatedSku;
                 return (
                   <div key={variant.key} className="rounded-md border p-3 space-y-2">
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -508,6 +854,23 @@ export function ProductFormDialog({
                         <Label className="text-xs">Color *</Label>
                         <Input className="h-8 text-sm" value={variant.color} onChange={(e) => updateVariant(variant.key, { color: e.target.value })} placeholder="e.g. Black" />
                         {err(`color-${variant.key}`)}
+                      </div>
+                      {form.category === "ACCESSORY" && (
+                        <div className="space-y-1">
+                          <Label className="text-xs">Size *</Label>
+                          <Input className="h-8 text-sm" value={variant.size} onChange={(e) => updateVariant(variant.key, { size: e.target.value })} placeholder="e.g. M" />
+                          {err(`size-${variant.key}`)}
+                        </div>
+                      )}
+                      <div className="space-y-1">
+                        <Label className="text-xs">Color hex</Label>
+                        <Input className="h-8 text-sm font-mono" value={variant.colorHex} onChange={(e) => updateVariant(variant.key, { colorHex: e.target.value })} placeholder="#000000" />
+                        {err(`colorHex-${variant.key}`)}
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs">Barcode</Label>
+                        <Input className="h-8 text-sm font-mono" value={variant.barcode} onChange={(e) => updateVariant(variant.key, { barcode: e.target.value })} placeholder="Optional" />
+                        {err(`barcode-${variant.key}`)}
                       </div>
                       <div className="space-y-1">
                         <Label className="text-xs">Starting quantity *</Label>
@@ -524,10 +887,14 @@ export function ProductFormDialog({
                         <Input type="number" min="0" step="0.01" className="h-8 text-sm" value={variant.sellingPrice} onChange={(e) => updateVariant(variant.key, { sellingPrice: e.target.value })} />
                         {err(`selling-${variant.key}`)}
                       </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs">Minimum price (Rs.)</Label>
+                        <Input type="number" min="0" step="0.01" className="h-8 text-sm" value={variant.minPrice} onChange={(e) => updateVariant(variant.key, { minPrice: e.target.value })} placeholder="Optional" />
+                      </div>
                     </div>
                     <div className="flex items-center justify-between gap-2">
                       <p className="font-mono text-[11px] text-muted-foreground">
-                        SKU: {generatedSku || `${form.sku.trim().toUpperCase()}-COLOR`}
+                        SKU: {fullGeneratedSku || `${form.sku.trim().toUpperCase()}-COLOR${sizeSku ? `-${sizeSku}` : ""}`}
                       </p>
                       {form.variants.length > 1 && (
                         <Button type="button" variant="ghost" size="sm" className="h-7 text-xs text-red-600" onClick={() => removeVariant(variant.key)}>
@@ -618,11 +985,27 @@ export function ProductFormDialog({
               <div className="space-y-1">
                 <Label className="text-xs">Min stock (alert level)</Label>
                 <Input type="number" min="0" className="h-8 text-sm" value={form.minStock} onChange={(e) => set("minStock", e.target.value)} />
+                {err("minStock")}
               </div>
+              {!product && (
+                <div className="space-y-1">
+                  <Label className="text-xs">Max stock</Label>
+                  <Input type="number" min="0" className="h-8 text-sm" value={form.maxStock} onChange={(e) => set("maxStock", e.target.value)} placeholder="Optional" />
+                  {err("maxStock")}
+                </div>
+              )}
               <div className="space-y-1">
                 <Label className="text-xs">Shelf location</Label>
                 <Input className="h-8 text-sm" value={form.location} onChange={(e) => set("location", e.target.value)} placeholder="e.g. Rack A-3" />
+                {err("location")}
               </div>
+              {!product && (
+                <div className="space-y-1">
+                  <Label className="text-xs">Secondary location</Label>
+                  <Input className="h-8 text-sm" value={form.secondaryLocation} onChange={(e) => set("secondaryLocation", e.target.value)} placeholder="e.g. Warehouse 1" />
+                  {err("secondaryLocation")}
+                </div>
+              )}
             </div>
           </section>
 
@@ -638,5 +1021,65 @@ export function ProductFormDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+
+    <Dialog open={newBrandOpen} onOpenChange={(isOpen) => !isOpen && cancelNewBrand()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="text-base">New Brand</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <Label className="text-xs">Brand name *</Label>
+            <Input
+              className="h-8 text-sm"
+              value={newBrandName}
+              onChange={(e) => setNewBrandName(e.target.value)}
+              placeholder="e.g. CFMoto"
+              autoFocus
+            />
+            {err("brand")}
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Logo URL</Label>
+            <Input
+              className="h-8 text-sm"
+              value={newBrandLogoUrl}
+              onChange={(e) => setNewBrandLogoUrl(e.target.value)}
+              placeholder="https://..."
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Description</Label>
+            <Textarea
+              className="text-sm min-h-14"
+              value={newBrandDescription}
+              onChange={(e) => setNewBrandDescription(e.target.value)}
+              placeholder="Optional brand description"
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Display order</Label>
+            <Input
+              type="number"
+              min="0"
+              step="1"
+              className="h-8 text-sm"
+              value={newBrandDisplayOrder}
+              onChange={(e) => setNewBrandDisplayOrder(e.target.value)}
+              placeholder="Optional"
+            />
+          </div>
+        </div>
+        <DialogFooter className="gap-2">
+          <Button type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={cancelNewBrand}>
+            Cancel
+          </Button>
+          <Button type="button" size="sm" className="h-8 text-xs" onClick={saveNewBrand}>
+            Use brand
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    </>
   );
 }

@@ -6,9 +6,9 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, qs } from "@/lib/api";
 import { useNav } from "@/lib/store";
-import { formatNPR, productFinalPrice, stockStatus } from "@/lib/format";
-import type { InventoryItemRecord, Product, Supplier } from "@/lib/types";
-import { toProduct } from "@/lib/inventory";
+import { formatNPR } from "@/lib/format";
+import type { InventoryItemListResponse, Product, Supplier } from "@/lib/types";
+import { inventoryListToProduct } from "@/lib/inventory";
 import { pageItems, pageTotal, type PagedList } from "@/lib/pagination";
 import { DataTable } from "@/components/shared/data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -53,7 +53,7 @@ export function InventoryView() {
   const { data, isLoading, isError: listFailed, error: listError } = useQuery({
     queryKey: ["products", tab, page, brandFilter, stockFilter, supplierFilter, search],
     queryFn: () =>
-      api.get<PagedList<InventoryItemRecord>>(
+      api.get<PagedList<InventoryItemListResponse>>(
         `/api/inventory${qs({
           itemType: tab,
           brand: brandFilter === "all" ? undefined : brandFilter,
@@ -84,7 +84,7 @@ export function InventoryView() {
     queryFn: () => api.get<Supplier[]>("/api/suppliers"),
   });
 
-  const items = pageItems(data).map(toProduct);
+  const items = pageItems(data);
   const totalItems = pageTotal(data);
   const hasFilters =
     brandFilter !== "all" ||
@@ -157,56 +157,51 @@ export function InventoryView() {
               render: (p) => (
                 <div className="min-w-0">
                   <p className="font-medium text-slate-800 truncate max-w-52">{p.name}</p>
-                  {p.subCategory && <p className="text-[11px] text-muted-foreground">{p.subCategory}</p>}
                 </div>
               ),
             },
             { key: "sku", header: "SKU", render: (p) => <span className="font-mono text-xs">{p.sku}</span> },
-            { key: "brand", header: "Brand", render: (p) => <span className="text-xs">{p.brand ?? "—"}</span> },
+            { key: "brandName", header: "Brand", render: (p) => <span className="text-xs">{p.brandName ?? "—"}</span> },
+            {
+              key: "size",
+              header: "Size",
+              render: (p) => <span className="text-xs">{p.size ?? "—"}</span>,
+            },
             {
               key: "stock",
               header: "Stock",
               render: (p) => (
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-semibold tabular-nums">
-                    {p.stock}
-                    <span className="text-[11px] font-normal text-muted-foreground"> {p.unit}</span>
+                    {p.qtyOnHand}
+                    <span className="text-[11px] font-normal text-muted-foreground"> pcs</span>
                   </span>
-                  <StatusBadge value={stockStatus(p)} />
+                  <StatusBadge value={p.statusCategories[0] ?? "IN_STOCK"} />
                 </div>
               ),
             },
             {
               key: "sellingPrice",
               header: "Selling Price",
-              render: (p) => {
-                const final = productFinalPrice(p);
-                const hasDiscount = p.discountType !== "NONE" && p.discountValue > 0;
-                return (
-                  <div className="text-xs">
-                    <span className="font-medium">{formatNPR(final)}</span>
-                    {hasDiscount && (
-                      <span className="ml-1.5 text-[11px] text-muted-foreground line-through">
-                        {formatNPR(p.sellingPrice)}
-                      </span>
-                    )}
-                  </div>
-                );
-              },
+              render: (p) => <span className="text-xs font-medium">{formatNPR(p.sellingPrice)}</span>,
             },
             {
               key: "costPrice",
               header: "Cost Price",
-              render: (p: Product) => <span className="text-xs">{formatNPR(p.costPrice)}</span>,
+              render: (p) => <span className="text-xs">{formatNPR(p.costPrice)}</span>,
             },
             {
               key: "stockValue",
               header: "Stock Value",
-              render: (p: Product) => (
-                <span className="text-xs font-medium">{formatNPR(p.stock * p.costPrice)}</span>
+              render: (p) => (
+                <span className="text-xs font-medium">{formatNPR(p.stockValue)}</span>
               ),
             },
-            { key: "status", header: "Status", render: (p) => <StatusBadge value={p.status} /> },
+            {
+              key: "statusCategories",
+              header: "Status",
+              render: (p) => <StatusBadge value={p.statusCategories[0] ?? "IN_STOCK"} />,
+            },
             {
               key: "actions",
               header: "",
@@ -221,13 +216,13 @@ export function InventoryView() {
                     size="sm"
                     className="h-7 text-xs"
                     onClick={() => {
-                      setEditing(p);
+                      setEditing(inventoryListToProduct(p));
                       setFormOpen(true);
                     }}
                   >
                     <Pencil className="h-3 w-3 mr-1" /> Edit
                   </Button>
-                  <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setAdjusting(p)}>
+                  <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setAdjusting(inventoryListToProduct(p))}>
                     <ScanLine className="h-3 w-3 mr-1" /> Adjust
                   </Button>
                 </div>

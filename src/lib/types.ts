@@ -217,6 +217,62 @@ export interface InventoryItemRecord {
   createdAt: string;
 }
 
+export interface InventoryItemListResponse {
+  id: string;
+  name: string;
+  size: string | null;
+  sku: string;
+  brandName: string | null;
+  qtyOnHand: number;
+  sellingPrice: number;
+  costPrice: number;
+  stockValue: number;
+  minStock: number;
+  maxStock: number | null;
+  statusCategories: string[];
+}
+
+export interface InventoryCompatibilityResponse {
+  modelId: string;
+  modelName: string;
+  modelSlug: string;
+  notes: string | null;
+  isOem: boolean;
+}
+
+export interface InventoryItemResponse {
+  id: string;
+  itemType: "SPARE_PART" | "ACCESSORY";
+  categorySlug: string;
+  categoryName: string;
+  subcategorySlug: string | null;
+  subcategoryName: string | null;
+  sku: string;
+  barcode: string | null;
+  name: string;
+  size: string | null;
+  brandName: string | null;
+  manufacturerPartNo: string | null;
+  costPrice: number;
+  sellingPrice: number;
+  minPrice: number | null;
+  qtyOnHand: number;
+  minStock: number;
+  maxStock: number | null;
+  location: string | null;
+  secondaryLocation: string | null;
+  warrantyMonths: number | null;
+  imageUrl: string | null;
+  description: string | null;
+  isPublished: boolean;
+  attributes: string | Record<string, unknown> | null;
+  defaultSupplierId: string | null;
+  defaultSupplierName: string | null;
+  createdAt: string;
+  updatedAt: string;
+  compatibilities: InventoryCompatibilityResponse[] | null;
+}
+
 export interface PurchaseOrderItemRecord {
   id: string;
   inventoryItemId?: string | null;
