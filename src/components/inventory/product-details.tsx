@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { useNav } from "@/lib/store";
+import { useAuth, useNav } from "@/lib/store";
 import {
   formatNPR,
   formatDate,
@@ -140,6 +140,8 @@ export function ProductDetailsView({
   params: Record<string, string>;
 }) {
   const navigate = useNav((s) => s.navigate);
+  const user = useAuth((s) => s.user);
+  const canManage = user?.role === "ADMIN" || user?.role === "SERVICE";
   const qc = useQueryClient();
 
   const [editOpen, setEditOpen] = useState(false);
@@ -251,7 +253,7 @@ export function ProductDetailsView({
     setArchiving(true);
 
     try {
-      await api.del(`/api/product-details?id=${p.id}`);
+      await api.del(`/api/inventory/${p.id}`);
 
       toast.success("Product archived");
       setArchiveOpen(false);
@@ -277,9 +279,7 @@ export function ProductDetailsView({
     setTogglingWebsite(true);
 
     try {
-      await api.patch(`/api/product-details?id=${p.id}`, {
-        websiteVisible: next,
-      });
+      await api.put(`/api/inventory/${p.id}`, { isPublished: next });
 
       toast.success(
         next
@@ -312,26 +312,30 @@ export function ProductDetailsView({
         onBack={() => navigate("inventory")}
         actions={
           <>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-8 text-xs"
-              onClick={() => setAdjustOpen(true)}
-            >
-              <ScanLine className="h-3.5 w-3.5 mr-1.5" />
-              Adjust Stock
-            </Button>
+            {canManage && (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 text-xs"
+                  onClick={() => setAdjustOpen(true)}
+                >
+                  <ScanLine className="h-3.5 w-3.5 mr-1.5" />
+                  Adjust Stock
+                </Button>
 
-            <Button
-              size="sm"
-              className="h-8 text-xs"
-              onClick={() => setEditOpen(true)}
-            >
-              <Pencil className="h-3.5 w-3.5 mr-1.5" />
-              Edit
-            </Button>
+                <Button
+                  size="sm"
+                  className="h-8 text-xs"
+                  onClick={() => setEditOpen(true)}
+                >
+                  <Pencil className="h-3.5 w-3.5 mr-1.5" />
+                  Edit
+                </Button>
+              </>
+            )}
 
-            {p.status !== "ARCHIVED" && (
+            {canManage && p.status !== "ARCHIVED" && (
               <Button
                 variant="outline"
                 size="sm"
@@ -684,7 +688,7 @@ export function ProductDetailsView({
           )}
 
           <div className="flex flex-wrap gap-2 pt-0.5">
-            <Button
+            {canManage && <Button
               size="sm"
               variant={p.websiteVisible ? "outline" : "default"}
               className="h-7 text-xs"
@@ -702,7 +706,7 @@ export function ProductDetailsView({
               {p.websiteVisible
                 ? "Hide from website"
                 : "Show on website"}
-            </Button>
+            </Button>}
 
             <Button
               size="sm"
@@ -800,13 +804,15 @@ export function ProductDetailsView({
         </CardContent>
       </Card>
 
-      <ProductFormDialog
-        open={editOpen}
-        product={p}
-        onOpenChange={setEditOpen}
-      />
+      {canManage && (
+        <ProductFormDialog
+          open={editOpen}
+          product={p}
+          onOpenChange={setEditOpen}
+        />
+      )}
 
-      {adjustOpen && (
+      {canManage && adjustOpen && (
         <StockAdjustDialog
           open
           product={p}
@@ -821,16 +827,18 @@ export function ProductDetailsView({
         />
       )}
 
-      <ConfirmDialog
-        open={archiveOpen}
-        onOpenChange={setArchiveOpen}
-        title="Archive this product?"
-        description={`"${p.name}" will be hidden from active inventory and POS. History is kept.`}
-        confirmLabel="Archive"
-        destructive
-        loading={archiving}
-        onConfirm={archive}
-      />
+      {canManage && (
+        <ConfirmDialog
+          open={archiveOpen}
+          onOpenChange={setArchiveOpen}
+          title="Archive this product?"
+          description={`"${p.name}" will be hidden from active inventory and POS. History is kept.`}
+          confirmLabel="Archive"
+          destructive
+          loading={archiving}
+          onConfirm={archive}
+        />
+      )}
     </div>
   );
 }

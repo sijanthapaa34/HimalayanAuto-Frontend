@@ -111,7 +111,7 @@ export function inventoryListToProduct(item: InventoryItemListResponse): Product
     minSellingPrice: null,
     stock: item.qtyOnHand,
     minStock: item.minStock,
-    location: null,
+    location: item.location ?? null,
     status: item.statusCategories.includes("OUT_OF_STOCK")
       ? "OUT_OF_STOCK"
       : item.statusCategories.includes("LOW_STOCK")

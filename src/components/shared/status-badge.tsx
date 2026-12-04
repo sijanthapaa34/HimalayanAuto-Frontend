@@ -13,6 +13,16 @@ const TONES: Record<string, string> = {
   ACTIVE: "bg-emerald-50 text-emerald-700 border-emerald-200",
   CONFIRMED: "bg-emerald-50 text-emerald-700 border-emerald-200",
   // blues / neutrals
+
+  // Sale statuses
+  INVOICED: "bg-sky-50 text-sky-700 border-sky-200",
+  PARTIAL: "bg-amber-50 text-amber-700 border-amber-200",
+  REFUNDED: "bg-red-50 text-red-700 border-red-200",
+
+  // Payment statuses
+  CLEARED: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  BOUNCED: "bg-red-50 text-red-700 border-red-200",
+
   IN_PROGRESS: "bg-sky-50 text-sky-700 border-sky-200",
   SCHEDULED: "bg-slate-100 text-slate-700 border-slate-200",
   OPEN: "bg-slate-100 text-slate-700 border-slate-200",
@@ -21,7 +31,6 @@ const TONES: Record<string, string> = {
   PENDING: "bg-amber-50 text-amber-700 border-amber-200",
   PENDING_APPROVAL: "bg-amber-50 text-amber-700 border-amber-200",
   PARTIALLY_RECEIVED: "bg-amber-50 text-amber-700 border-amber-200",
-  PARTIALLY_PAID: "bg-amber-50 text-amber-700 border-amber-200",
   RESERVED: "bg-violet-50 text-violet-700 border-violet-200",
   WAITING_PARTS: "bg-amber-50 text-amber-700 border-amber-200",
   UNDER_INSPECTION: "bg-sky-50 text-sky-700 border-sky-200",

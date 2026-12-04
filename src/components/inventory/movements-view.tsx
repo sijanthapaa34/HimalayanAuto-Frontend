@@ -5,8 +5,14 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, qs } from "@/lib/api";
+import { useAuth } from "@/lib/store";
 import { formatDateTime, formatNPR, humanize } from "@/lib/format";
-import type { CreateStockMovementRequest, Product, StockMovement, StockMovementType } from "@/lib/types";
+import type {
+  Product,
+  StockAdjustmentRequest,
+  StockMovement,
+  StockMovementType,
+} from "@/lib/types";
 import { pageItems, pageTotal, type PagedList } from "@/lib/pagination";
 import { DataTable } from "@/components/shared/data-table";
 import { PageHeader } from "@/components/shared/page-header";
@@ -89,36 +95,35 @@ export function StockAdjustDialog({
 }) {
   const qc = useQueryClient();
   const [selected, setSelected] = useState<Product | null>(product ?? null);
-  const [qty, setQty] = useState("");
+  const [qty, setQty] = useState(product ? String(product.stock) : "");
+  const [location, setLocation] = useState(product?.location ?? "");
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
 
   const active = product ?? selected;
-  const n = Math.trunc(Number(qty));
-  const validQty = qty !== "" && isFinite(n) && n !== 0;
-  const resulting = active ? active.stock + (validQty ? n : 0) : null;
-  const wouldGoNegative = resulting !== null && resulting < 0;
+  const quantity = Number(qty);
+  const validQty = qty.trim() !== "" && Number.isSafeInteger(quantity) && quantity >= 0;
 
   async function submit() {
     if (!active) return toast.error("Select a product first");
-    if (!validQty) return toast.error("Enter a non-zero quantity (negative to deduct)");
+    if (!validQty) return toast.error("Enter a whole-number stock quantity of zero or more");
     if (!reason.trim()) return toast.error("Reason is required for adjustments");
-    if (wouldGoNegative) return toast.error("Adjustment would result in negative stock");
-
-    const request: CreateStockMovementRequest = {
-      itemId: active.id,
-      movementType: "ADJUST",
-      qtyDelta: n,
-      reason: reason.trim(),
-    };
 
     setSaving(true);
     try {
-      await api.post("/api/stock-movements", request);
-      toast.success(`Stock adjusted: ${n > 0 ? "+" : ""}${n} ${active.unit} for ${active.name}`);
+      const request: StockAdjustmentRequest = {
+        qtyOnHand: quantity,
+        location: location.trim(),
+        reason: reason.trim(),
+      };
+      await api.patch(`/api/inventory/${active.id}/stock`, request);
+      toast.success(`Inventory updated for ${active.name}`);
+      qc.invalidateQueries({ queryKey: ["inventory"] });
       qc.invalidateQueries({ queryKey: ["movements"] });
       qc.invalidateQueries({ queryKey: ["products"] });
       qc.invalidateQueries({ queryKey: ["product"] });
+      qc.invalidateQueries({ queryKey: ["website-products"] });
+      qc.invalidateQueries({ queryKey: ["website-overview"] });
       onOpenChange(false);
       onSaved?.();
     } catch (e) {
@@ -145,29 +150,43 @@ export function StockAdjustDialog({
                 </p>
               </div>
             ) : (
-              <ProductPicker value={selected} onChange={setSelected} />
+              <ProductPicker
+                value={selected}
+                onChange={(next) => {
+                  setSelected(next);
+                  setQty(next ? String(next.stock) : "");
+                  setLocation(next?.location ?? "");
+                }}
+              />
             )}
           </div>
           <div className="space-y-1">
-            <Label className="text-xs">Quantity *</Label>
+            <Label className="text-xs">Current quantity *</Label>
             <Input
               type="number"
+              min={0}
+              step={1}
               className="h-8 text-sm"
               value={qty}
               onChange={(e) => setQty(e.target.value)}
-              placeholder="e.g. 5 to add, -3 to deduct"
+              placeholder="Enter the current stock quantity"
             />
-            {active && validQty && (
-              <p className={"text-[11px] " + (wouldGoNegative ? "text-red-600" : "text-muted-foreground")}>
-                {active.stock} → {resulting} {active.unit}
-                {wouldGoNegative ? " — cannot go negative" : ""}
-              </p>
-            )}
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Inventory location</Label>
+            <Input
+              className="h-8 text-sm"
+              maxLength={40}
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              placeholder="Shelf or storage location"
+            />
           </div>
           <div className="space-y-1">
             <Label className="text-xs">Reason *</Label>
             <Input
               className="h-8 text-sm"
+              maxLength={100}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="e.g. Damaged units, cycle count correction"
@@ -178,7 +197,7 @@ export function StockAdjustDialog({
           <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => onOpenChange(false)} disabled={saving}>
             Cancel
           </Button>
-          <Button size="sm" className="h-8 text-xs" onClick={submit} disabled={saving || !active}>
+          <Button size="sm" className="h-8 text-xs" onClick={submit} disabled={saving || !active || !validQty}>
             {saving ? "Saving..." : "Apply adjustment"}
           </Button>
         </DialogFooter>
@@ -190,6 +209,8 @@ export function StockAdjustDialog({
 // ============ Movements view ============
 
 export function MovementsView() {
+  const user = useAuth((s) => s.user);
+  const canManage = user?.role === "ADMIN" || user?.role === "SERVICE";
   const [typeFilter, setTypeFilter] = useState("all");
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [page, setPage] = useState(0);
@@ -216,11 +237,11 @@ export function MovementsView() {
       <PageHeader
         title="Stock Movements"
         description="Complete audit trail of every stock change — purchases, sales, service use and adjustments"
-        actions={
+        actions={canManage ? (
           <Button size="sm" className="h-8 text-xs" onClick={() => setAdjustOpen(true)}>
             <SlidersHorizontal className="h-3.5 w-3.5 mr-1.5" /> Stock Adjustment
           </Button>
-        }
+        ) : undefined}
       />
 
       {listFailed && (
@@ -273,11 +294,11 @@ export function MovementsView() {
             ? "No movements match the current filters"
             : "No stock movements recorded yet"
         }
-        emptyAction={
+        emptyAction={canManage ? (
           <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => setAdjustOpen(true)}>
             <SlidersHorizontal className="h-3.5 w-3.5 mr-1.5" /> Record an adjustment
           </Button>
-        }
+        ) : undefined}
         toolbar={
           <Select value={typeFilter} onValueChange={(value) => { setTypeFilter(value); setPage(0); }}>
             <SelectTrigger className="h-8 w-44 text-xs"><SelectValue placeholder="Type" /></SelectTrigger>
@@ -291,7 +312,7 @@ export function MovementsView() {
         }
       />
 
-      {adjustOpen && <StockAdjustDialog open onOpenChange={setAdjustOpen} />}
+      {canManage && adjustOpen && <StockAdjustDialog open onOpenChange={setAdjustOpen} />}
     </div>
   );
 }

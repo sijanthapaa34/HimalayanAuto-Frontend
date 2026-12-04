@@ -23,22 +23,48 @@ export function parseJsonArray(value: string | null | undefined): string[] {
   } catch {
     return [];
   }
-}
+}type BikeLineMotorcycle = {
+  brand?: string | null;
+  brandName?: string | null;
+  model?: string | null;
+  modelName?: string | null;
+  color?: string | null;
+  regNumber?: string | null;
+  regNo?: string | null;
+};
 
-/** "Brand Model — REG" from either a motorcycle record or job card bike fields. */
-export function bikeLine(opts: {
-  motorcycle?: { brand: string; model: string; regNumber?: string | null } | null;
+interface BikeLineInput {
+  motorcycle?: BikeLineMotorcycle | null;
   bikeBrand?: string | null;
   bikeModel?: string | null;
   bikeRegNumber?: string | null;
-}): string {
-  const brand = opts.motorcycle?.brand ?? opts.bikeBrand ?? "";
-  const model = opts.motorcycle?.model ?? opts.bikeModel ?? "";
-  const reg = opts.motorcycle?.regNumber ?? opts.bikeRegNumber ?? "";
-  const base = `${brand} ${model}`.trim();
-  return reg ? `${base} · ${reg}` : base || "—";
+  bikeRegNo?: string | null;
 }
 
+export function bikeLine(input: BikeLineInput): string {
+  const brand =
+    input.motorcycle?.brandName ??
+    input.motorcycle?.brand ??
+    input.bikeBrand;
+
+  const model =
+    input.motorcycle?.modelName ??
+    input.motorcycle?.model ??
+    input.bikeModel;
+
+  const regNumber =
+    input.motorcycle?.regNo ??
+    input.motorcycle?.regNumber ??
+    input.bikeRegNo ??
+    input.bikeRegNumber;
+
+  return [
+    [brand, model].filter(Boolean).join(" "),
+    regNumber,
+  ]
+    .filter(Boolean)
+    .join(" · ") || "—";
+}
 // ---------------------------------------------------------------------------
 // MotorcyclePicker — searchable select fed by GET /api/motorcycles?search=
 // ---------------------------------------------------------------------------
@@ -59,19 +85,38 @@ export function MotorcyclePicker({
   const [error, setError] = useState<string | null>(null);
 
   async function search(q: string) {
-    setQuery(q);
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await api.get<{ items: Motorcycle[] }>(`/api/motorcycles?search=${encodeURIComponent(q)}`);
-      setResults(res.items ?? []);
-    } catch (e) {
-      setResults([]);
-      setError(e instanceof Error ? e.message : "Motorcycle list unavailable");
-    } finally {
-      setLoading(false);
-    }
+  setQuery(q);
+  setLoading(true);
+  setError(null);
+
+  try {
+    type MotorcycleApiResponse = {
+      items?: Motorcycle[];
+      content?: Motorcycle[];
+      data?: {
+        content?: Motorcycle[];
+      };
+    };
+
+const res = await api.get<MotorcycleApiResponse>(
+  `/api/motorcycles?search=${encodeURIComponent(q)}&forJobCard=true`
+);
+
+    setResults(
+      res.data?.content ??
+      res.content ??
+      res.items ??
+      []
+    );
+  } catch (e) {
+    setResults([]);
+    setError(
+      e instanceof Error ? e.message : "Motorcycle list unavailable"
+    );
+  } finally {
+    setLoading(false);
   }
+}
 
   return (
     <Popover
@@ -90,8 +135,8 @@ export function MotorcyclePicker({
             <span className="flex items-center gap-2 truncate">
               <Bike className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
               <span className="truncate">
-                {value.brand} {value.model} {value.year}
-                {value.regNumber ? ` · ${value.regNumber}` : ""}
+                {value.modelName}
+                {value.regNo ? ` · ${value.regNo}` : ""}
               </span>
             </span>
           ) : (
@@ -132,11 +177,11 @@ export function MotorcyclePicker({
               >
                 <span className="min-w-0">
                   <span className="block truncate font-medium text-slate-800">
-                    {m.brand} {m.model} {m.year}
+                    {m.modelName}
                   </span>
                   <span className="block text-[11px] text-muted-foreground truncate">
                     {m.color}
-                    {m.regNumber ? ` · Reg ${m.regNumber}` : ` · VIN ${m.vin}`}
+                    {m.regNo ? ` · Reg ${m.regNo}` : ` · VIN ${m.vin}`}
                   </span>
                 </span>
                 {value?.id === m.id && <Check className="h-3.5 w-3.5 shrink-0 mt-1 text-emerald-600" />}
@@ -149,8 +194,17 @@ export function MotorcyclePicker({
   );
 }
 
+export type PickerProduct = {
+  id: string;
+  name: string;
+  sku: string;
+  stock: number;
+  sellingPrice: number;
+  unit: string;
+};
+
 // ---------------------------------------------------------------------------
-// ProductPicker — searchable PART catalog fed by GET /api/products?category=PART&status=ACTIVE
+// ProductPicker — searchable spare parts from GET /api/inventory
 // ---------------------------------------------------------------------------
 
 export function ProductPicker({
@@ -158,38 +212,71 @@ export function ProductPicker({
   onChange,
   disabled,
 }: {
-  value: Product | null;
-  onChange: (p: Product | null) => void;
+  value: PickerProduct | null;
+  onChange: (p: PickerProduct | null) => void;
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<Product[]>([]);
+  const [results, setResults] = useState<PickerProduct[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function search(q: string) {
-    setQuery(q);
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await api.get<{ items: Product[] }>(
-        `/api/products?category=PART&status=ACTIVE&search=${encodeURIComponent(q)}`
-      );
-      setResults(res.items ?? []);
-    } catch (e) {
-      setResults([]);
-      setError(e instanceof Error ? e.message : "Parts catalog unavailable");
-    } finally {
-      setLoading(false);
-    }
+async function search(q: string) {
+  setQuery(q);
+  setLoading(true);
+  setError(null);
+
+  try {
+    type InventoryItem = {
+      id: string;
+      name: string;
+      sku: string;
+      qtyOnHand: number;
+      sellingPrice: number;
+    };
+
+    type InventoryResponse = {
+      content: InventoryItem[];
+      page: number;
+      size: number;
+      totalElements: number;
+      totalPages: number;
+      last: boolean;
+    };
+
+    const res = await api.get<InventoryResponse>(
+      `/api/inventory?itemType=SPARE_PART&search=${encodeURIComponent(q)}`
+    );
+  const items = res.content ?? [];
+
+    const products: PickerProduct[] = items.map((item) => ({
+      id: item.id,
+      name: item.name,
+      sku: item.sku,
+      stock: item.qtyOnHand,
+      sellingPrice: item.sellingPrice,
+      unit: "pcs",
+    }));
+
+    setResults(products);
+  } catch (e) {
+    setResults([]);
+    setError(
+      e instanceof Error ? e.message : "Parts catalog unavailable"
+    );
+  } finally {
+    setLoading(false);
   }
+}
+
 
   return (
     <Popover
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
+
         if (o) {
           search("");
           setError(null);
@@ -197,19 +284,31 @@ export function ProductPicker({
       }}
     >
       <PopoverTrigger asChild>
-        <Button type="button" variant="outline" role="combobox" disabled={disabled} className="w-full justify-between h-8 font-normal text-xs">
+        <Button
+          type="button"
+          variant="outline"
+          role="combobox"
+          disabled={disabled}
+          className="w-full justify-between h-8 font-normal text-xs"
+        >
           {value ? (
             <span className="flex items-center gap-1.5 truncate">
               <Wrench className="h-3 w-3 shrink-0 text-muted-foreground" />
               <span className="truncate">{value.name}</span>
-              <span className="text-[11px] text-muted-foreground shrink-0">stock {value.stock}</span>
+              <span className="text-[11px] text-muted-foreground shrink-0">
+                stock {value.stock}
+              </span>
             </span>
           ) : (
-            <span className="text-muted-foreground">Search spare part...</span>
+            <span className="text-muted-foreground">
+              Search spare part...
+            </span>
           )}
+
           <Search className="ml-1.5 h-3 w-3 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
+
       <PopoverContent className="w-80 p-0" align="start">
         <div className="p-2 border-b">
           <Input
@@ -220,22 +319,29 @@ export function ProductPicker({
             className="h-8 text-sm"
           />
         </div>
+
         <div className="max-h-56 overflow-y-auto">
           {loading ? (
             <div className="flex items-center justify-center py-6 text-xs text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin mr-2" /> Searching...
+              <Loader2 className="h-4 w-4 animate-spin mr-2" />
+              Searching...
             </div>
           ) : error ? (
-            <p className="text-xs text-muted-foreground text-center py-4 px-3">{error}</p>
+            <p className="text-xs text-muted-foreground text-center py-4 px-3">
+              {error}
+            </p>
           ) : results.length === 0 ? (
-            <p className="text-xs text-muted-foreground text-center py-4">No parts found</p>
+            <p className="text-xs text-muted-foreground text-center py-4">
+              No parts found
+            </p>
           ) : (
             results.map((p) => (
               <button
                 key={p.id}
                 type="button"
+                disabled={p.stock <= 0}
                 className={cn(
-                  "w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-start justify-between gap-2",
+                  "w-full text-left px-3 py-2 text-sm hover:bg-slate-50 flex items-start justify-between gap-2 disabled:cursor-not-allowed",
                   p.stock <= 0 && "opacity-50"
                 )}
                 onClick={() => {
@@ -244,11 +350,15 @@ export function ProductPicker({
                 }}
               >
                 <span className="min-w-0">
-                  <span className="block truncate font-medium text-slate-800">{p.name}</span>
+                  <span className="block truncate font-medium text-slate-800">
+                    {p.name}
+                  </span>
+
                   <span className="block text-[11px] text-muted-foreground truncate">
                     {p.sku} · {formatNPR(p.sellingPrice)}
                   </span>
                 </span>
+
                 <span
                   className={cn(
                     "shrink-0 mt-0.5 text-[10px] px-1.5 py-0.5 rounded border",
@@ -262,9 +372,11 @@ export function ProductPicker({
               </button>
             ))
           )}
+
           {!loading && !error && (
             <div className="border-t px-3 py-2 flex items-center gap-1.5 text-[11px] text-muted-foreground">
-              <PackageOpen className="h-3 w-3" /> Out-of-stock parts cannot be added
+              <PackageOpen className="h-3 w-3" />
+              Out-of-stock parts cannot be added
             </div>
           )}
         </div>

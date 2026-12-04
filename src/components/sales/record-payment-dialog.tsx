@@ -5,7 +5,8 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { formatNPR, humanize } from "@/lib/format";
 import { PAYMENT_METHODS } from "@/lib/types";
-import type { Sale, JobCard } from "@/lib/types";
+import type { Sale, SaleSummary, JobCard } from "@/lib/types";
+import { pageItems, type PagedList } from "@/lib/pagination";
 import {
   Dialog,
   DialogContent,
@@ -39,7 +40,7 @@ function methodLabel(m: string): string {
 
 /**
  * Record a payment.
- * - If `sale` is provided: records against that invoice (PATCH /api/sale-details).
+ * - If `sale` is provided: records against that invoice.
  * - Otherwise: opens a searchable picker of outstanding invoices & job cards
  *   and records via POST /api/payments.
  *
@@ -54,7 +55,7 @@ export function RecordPaymentDialog({
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
-  sale?: (Sale & { customer?: { name?: string | null } | null }) | null;
+  sale?: Sale | null;
   onSaved?: () => void;
 }) {
   return (
@@ -81,14 +82,14 @@ function PaymentForm({
   onClose,
   onSaved,
 }: {
-  sale: (Sale & { customer?: { name?: string | null } | null }) | null;
+  sale: Sale | null;
   onClose: () => void;
   onSaved?: () => void;
 }) {
   const qc = useQueryClient();
   const fixed = !!sale;
 
-  const fixedBalance = fixed && sale ? Math.max(0, sale.total - sale.paidAmount) : 0;
+  const fixedBalance = fixed && sale ? Math.max(0, sale.outstanding) : 0;
   const [target, setTarget] = useState<OutstandingTarget | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerSearch, setPickerSearch] = useState("");
@@ -101,29 +102,21 @@ function PaymentForm({
     queryKey: ["outstanding-targets"],
     queryFn: async (): Promise<OutstandingTarget[]> => {
       const out: OutstandingTarget[] = [];
-      try {
-        const [unpaid, partial] = await Promise.all([
-          api.get<{ items: (Sale & { customer?: { name?: string | null } | null; walkInName?: string | null })[] }>(
-            "/api/sales?status=COMPLETED&paymentStatus=UNPAID"
-          ),
-          api.get<{ items: (Sale & { customer?: { name?: string | null } | null; walkInName?: string | null })[] }>(
-            "/api/sales?status=COMPLETED&paymentStatus=PARTIALLY_PAID"
-          ),
-        ]);
-        for (const s of [...unpaid.items, ...partial.items]) {
-          out.push({
-            kind: "sale",
-            id: s.id,
-            number: s.number,
-            label: s.customer?.name ?? s.walkInName ?? "Walk-in",
-            balance: Math.max(0, s.total - s.paidAmount),
-          });
-        }
-      } catch {
-        // sales API unavailable — job cards may still work
+      const [invoiced, partial] = await Promise.all([
+        api.get<PagedList<SaleSummary>>("/api/sales?status=INVOICED"),
+        api.get<PagedList<SaleSummary>>("/api/sales?status=PARTIAL"),
+      ]);
+      for (const s of [...pageItems(invoiced), ...pageItems(partial)]) {
+        out.push({
+          kind: "sale",
+          id: s.id,
+          number: s.invoiceNo,
+          label: s.customerName ?? "Walk-in Customer",
+          balance: Math.max(0, s.outstanding),
+        });
       }
       try {
-        const jobs = await api.get<{ items: JobCard[] }>("/api/jobcards");
+        const jobs = await api.get<{ items: JobCard[] }>("/api/job-cards");
         for (const j of jobs.items) {
           const bal = Math.max(0, j.total - j.paidAmount);
           if (j.status === "CANCELLED" || bal <= 0.001) continue;
@@ -155,16 +148,22 @@ function PaymentForm({
     mutationFn: async () => {
       const amount = Number(amountStr);
       if (fixed && sale) {
-        return api.patch(`/api/sale-details?id=${sale.id}`, {
-          action: "record-payment",
+        return api.post(`/api/payments/sale/${sale.id}`, {
           amount,
           method,
           reference: reference || undefined,
         });
       }
       if (!target) throw new Error("Select an invoice or job card first");
+      if (target.kind === "sale") {
+        return api.post(`/api/payments/sale/${target.id}`, {
+          amount,
+          method,
+          reference: reference || undefined,
+        });
+      }
       return api.post("/api/payments", {
-        [target.kind === "sale" ? "saleId" : "jobCardId"]: target.id,
+        jobCardId: target.id,
         amount,
         method,
         reference: reference || undefined,
@@ -298,9 +297,9 @@ function PaymentForm({
         {fixed && sale && (
           <div className="rounded border bg-slate-50 px-3 py-2 text-xs flex items-center justify-between">
             <span>
-              <span className="font-mono font-medium">{sale.number}</span>{" "}
+              <span className="font-mono font-medium">{sale.invoiceNo}</span>{" "}
               <span className="text-muted-foreground">
-                — {sale.customer?.name ?? sale.walkInName ?? "Walk-in"}
+                — {sale.customerName ?? "Walk-in Customer"}
               </span>
             </span>
             <span className="text-red-600 font-medium">Bal {formatNPR(balance)}</span>

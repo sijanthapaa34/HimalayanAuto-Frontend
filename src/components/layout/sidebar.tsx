@@ -6,7 +6,6 @@ import {
   Package,
   Wrench,
   ClipboardList,
-  CalendarDays,
   Users,
   ShoppingCart,
   Receipt,
@@ -55,11 +54,9 @@ const NAV_SECTIONS: { heading: string; items: NavItem[] }[] = [
     ],
   },
   {
-    heading: "Garage / Workshop",
+    heading: "Service",
     items: [
-      { key: "workshop", label: "Workshop", icon: Wrench, view: "workshop" },
       { key: "jobcards", label: "Job Cards", icon: ClipboardList, view: "jobcards" },
-      { key: "appointments", label: "Appointments", icon: CalendarDays, view: "appointments" },
     ],
   },
   {

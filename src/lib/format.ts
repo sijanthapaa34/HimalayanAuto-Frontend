@@ -23,6 +23,38 @@ export function formatDateTime(date: string | Date | null | undefined): string {
   );
 }
 
+export function formatNepalDate(date: string | Date | null | undefined): string {
+  if (!date) return "—";
+  const parsed = typeof date === "string" ? new Date(date) : date;
+  if (isNaN(parsed.getTime())) return "—";
+  return parsed.toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Kathmandu",
+  });
+}
+
+export function formatNepalDateTime(date: string | Date | null | undefined): string {
+  if (!date) return "—";
+  const parsed = typeof date === "string" ? new Date(date) : date;
+  if (isNaN(parsed.getTime())) return "—";
+  return (
+    parsed.toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      timeZone: "Asia/Kathmandu",
+    }) +
+    ", " +
+    parsed.toLocaleTimeString("en-GB", {
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "Asia/Kathmandu",
+    })
+  );
+}
+
 export function timeAgo(date: string | Date | null | undefined): string {
   if (!date) return "";
   const d = typeof date === "string" ? new Date(date) : date;

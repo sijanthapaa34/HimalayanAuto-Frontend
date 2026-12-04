@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, qs } from "@/lib/api";
-import { useNav } from "@/lib/store";
+import { useAuth, useNav } from "@/lib/store";
 import { formatNPR, humanize } from "@/lib/format";
 import type { Motorcycle } from "@/lib/types";
 import { MOTORCYCLE_STATUSES } from "@/lib/types";
@@ -52,6 +52,8 @@ const PAGE_SIZE = 20;
 
 export function MotorcyclesView() {
   const navigate = useNav((s) => s.navigate);
+  const user = useAuth((s) => s.user);
+  const canEdit = user?.role === "ADMIN" || user?.role === "SERVICE";
   const [brandFilter, setBrandFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [page, setPage] = useState(0);
@@ -163,15 +165,17 @@ export function MotorcyclesView() {
                 <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => navigate("motorcycle-details", { id: m.id })}>
                   View
                 </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 text-xs"
-                  disabled={loadingEditId === m.id}
-                  onClick={() => void editMotorcycle(m.id)}
-                >
-                  <Pencil className="h-3 w-3 mr-1" /> {loadingEditId === m.id ? "Loading" : "Edit"}
-                </Button>
+                {canEdit && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-xs"
+                    disabled={loadingEditId === m.id}
+                    onClick={() => void editMotorcycle(m.id)}
+                  >
+                    <Pencil className="h-3 w-3 mr-1" /> {loadingEditId === m.id ? "Loading" : "Edit"}
+                  </Button>
+                )}
               </div>
             ),
           },
@@ -186,7 +190,7 @@ export function MotorcyclesView() {
         serverPagination={{ page, pageSize: PAGE_SIZE, totalItems, onPageChange: setPage }}
         emptyMessage={totalItems === 0 && !hasFilters ? "No motorcycles in inventory yet" : "No units match the current filters"}
         emptyAction={
-          totalItems === 0 && !hasFilters ? (
+          canEdit && totalItems === 0 && !hasFilters ? (
             <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => { setEditing(null); setFormOpen(true); }}>
               <Plus className="h-3.5 w-3.5 mr-1.5" /> Add first motorcycle
             </Button>
@@ -194,9 +198,11 @@ export function MotorcyclesView() {
         }
         toolbar={
           <>
-            <Button size="sm" className="h-8 text-xs" onClick={() => { setEditing(null); setFormOpen(true); }}>
-              <Plus className="h-3.5 w-3.5 mr-1.5" /> Add Motorcycle
-            </Button>
+            {canEdit && (
+              <Button size="sm" className="h-8 text-xs" onClick={() => { setEditing(null); setFormOpen(true); }}>
+                <Plus className="h-3.5 w-3.5 mr-1.5" /> Add Motorcycle
+              </Button>
+            )}
             <Select value={brandFilter} onValueChange={(value) => { setBrandFilter(value); setPage(0); }}>
               <SelectTrigger className="h-8 w-36 text-xs" aria-label="Filter by brand">
                 <SelectValue placeholder="Brand" />
@@ -222,7 +228,9 @@ export function MotorcyclesView() {
         onRowClick={(m) => navigate("motorcycle-details", { id: m.id })}
       />
 
-      <MotorcycleFormDialog open={formOpen} motorcycle={editing} onOpenChange={setFormOpen} />
+      {formOpen && (
+        <MotorcycleFormDialog open motorcycle={editing} onOpenChange={setFormOpen} />
+      )}
     </div>
   );
 }

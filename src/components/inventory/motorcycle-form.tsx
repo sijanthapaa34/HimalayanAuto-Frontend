@@ -2,12 +2,11 @@
 
 // Motorcycle (individual unit) create/edit dialog.
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { todayISO } from "@/lib/format";
 import type { Motorcycle, Supplier } from "@/lib/types";
-import { MOTORCYCLE_STATUSES } from "@/lib/types";
 import {
   Dialog,
   DialogContent,
@@ -55,7 +54,6 @@ interface FormState {
   modelWarranty: string;
   modelDescription: string;
   websiteDescription: string;
-  heroImageUrl: string;
   modelIsActive: boolean;
   modelIsPublished: boolean;
   color: string;
@@ -74,7 +72,6 @@ interface FormState {
   sellingPrice: string;
   isPricePublished: boolean;
   discount: string;
-  status: string;
   warranty: string;
   supplierId: string;
   purchaseDate: string;
@@ -110,7 +107,6 @@ function emptyForm(): FormState {
     modelWarranty: "",
     modelDescription: "",
     websiteDescription: "",
-    heroImageUrl: "",
     modelIsActive: true,
     modelIsPublished: true,
     color: "",
@@ -129,7 +125,6 @@ function emptyForm(): FormState {
     sellingPrice: "",
     isPricePublished: true,
     discount: "0",
-    status: "IN_STOCK",
     warranty: "",
     supplierId: "",
     purchaseDate: todayISO(),
@@ -149,45 +144,40 @@ export function MotorcycleFormDialog({
   onSaved?: (m: Motorcycle) => void;
 }) {
   const qc = useQueryClient();
-  const [form, setForm] = useState<FormState>(emptyForm());
+  const [form, setForm] = useState<FormState>(() =>
+    motorcycle
+      ? {
+          ...emptyForm(),
+          brandName: motorcycle.brandName,
+          modelName: motorcycle.modelName,
+          year: String(motorcycle.year),
+          displacement: motorcycle.displacement != null ? String(motorcycle.displacement) : "",
+          color: motorcycle.color,
+          variantName: motorcycle.variantName ?? "",
+          vin: motorcycle.vin,
+          engineNo: motorcycle.engineNo,
+          regNo: motorcycle.regNo ?? "",
+          costPrice: String(motorcycle.costPrice ?? 0),
+          sellingPrice: String(motorcycle.sellingPrice ?? 0),
+          discount: String(motorcycle.discount ?? 0),
+          isPricePublished: motorcycle.isPricePublished ?? false,
+          warranty: motorcycle.warranty ?? "",
+          supplierId: motorcycle.supplierId ?? "",
+          purchaseDate: motorcycle.purchaseDate ? motorcycle.purchaseDate.slice(0, 10) : "",
+          description: motorcycle.description ?? "",
+        }
+      : emptyForm()
+  );
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [newCatalogEntity, setNewCatalogEntity] = useState<NewCatalogEntity>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    setErrors({});
-    if (motorcycle) {
-      setForm({
-        ...emptyForm(),
-        brandName: motorcycle.brandName,
-        modelName: motorcycle.modelName,
-        year: String(motorcycle.year),
-        displacement: motorcycle.displacement != null ? String(motorcycle.displacement) : "",
-        color: motorcycle.color,
-        variantName: motorcycle.variantName ?? "",
-        vin: motorcycle.vin,
-        engineNo: motorcycle.engineNo,
-        regNo: motorcycle.regNo ?? "",
-        costPrice: String(motorcycle.costPrice ?? 0),
-        sellingPrice: String(motorcycle.sellingPrice ?? 0),
-        discount: String(motorcycle.discount ?? 0),
-        status: motorcycle.status,
-        warranty: motorcycle.warranty ?? "",
-        supplierId: motorcycle.supplierId ?? "",
-        purchaseDate: motorcycle.purchaseDate ? motorcycle.purchaseDate.slice(0, 10) : "",
-        description: motorcycle.description ?? "",
-      });
-    } else {
-      setForm(emptyForm());
-    }
-  }, [open, motorcycle?.id]);
-
-  const suppliersQ = useQuery({
-    queryKey: ["suppliers"],
-    queryFn: () => api.get<Supplier[]>("/api/suppliers"),
-    enabled: open && !!motorcycle,
-  });
+const suppliersQ = useQuery({
+  queryKey: ["suppliers"],
+  queryFn: () =>
+    api.get<{ content: Supplier[] }>("/api/suppliers"),
+  enabled: open && !!motorcycle,
+});
 
   const brandSlugsQ = useQuery({
     queryKey: ["motorcycle-brand-slugs"],
@@ -243,7 +233,6 @@ export function MotorcycleFormDialog({
           modelWarranty: "",
           modelDescription: "",
           websiteDescription: "",
-          heroImageUrl: "",
           modelIsActive: true,
           modelIsPublished: true,
           variantSlug: "",
@@ -297,7 +286,6 @@ export function MotorcycleFormDialog({
             modelWarranty: "",
             modelDescription: "",
             websiteDescription: "",
-            heroImageUrl: "",
             variantSlug: "",
             variantName: "",
             variantIsNew: false,
@@ -383,7 +371,6 @@ export function MotorcycleFormDialog({
           modelWarranty: "",
           modelDescription: "",
           websiteDescription: "",
-          heroImageUrl: "",
           variantSlug: "",
           variantName: "",
           variantIsNew: false,
@@ -446,7 +433,6 @@ export function MotorcycleFormDialog({
           regNo: form.regNo.trim() || null,
           sellingPrice: Number(form.sellingPrice) || 0,
           discount: Number(form.discount) || 0,
-          status: form.status,
           warranty: form.warranty.trim() || null,
           supplierId: form.supplierId || null,
           purchaseDate: form.purchaseDate || null,
@@ -470,7 +456,6 @@ export function MotorcycleFormDialog({
               warranty: form.modelWarranty.trim() || undefined,
               description: form.modelDescription.trim() || undefined,
               websiteDescription: form.websiteDescription.trim() || undefined,
-              heroImageUrl: form.heroImageUrl.trim() || undefined,
               isActive: form.modelIsActive,
               isPublished: form.modelIsPublished,
             }),
@@ -510,19 +495,25 @@ export function MotorcycleFormDialog({
     setSaving(true);
     try {
       if (motorcycle) {
-        payload.costPrice = Number(form.costPrice) || 0;
-        const res = await api.patch<{ motorcycle: Motorcycle }>(
-          `/api/motorcycle-details?id=${motorcycle.id}`,
-          payload
-        );
+        await api.put(`/api/motorcycles/${motorcycle.id}`, {
+          color: form.color.trim(),
+          regNo: form.regNo.trim() || null,
+          notes: form.description.trim() || null,
+          isPricePublished: form.isPricePublished,
+        });
+        if (Number(form.sellingPrice) !== Number(motorcycle.sellingPrice ?? 0)) {
+          await api.patch(`/api/motorcycles/${motorcycle.id}/sell-price`, {
+            sellPrice: Number(form.sellingPrice),
+            reason: "Updated from motorcycle inventory",
+          });
+        }
         toast.success("Motorcycle updated");
         qc.invalidateQueries({ queryKey: ["motorcycles"] });
         qc.invalidateQueries({ queryKey: ["motorcycle"] });
         qc.invalidateQueries({ queryKey: ["website-motorcycles"] });
         qc.invalidateQueries({ queryKey: ["website-overview"] });
-        onSaved?.(res.motorcycle);
       } else {
-        const res = await api.post<{ motorcycle: Motorcycle }>("/api/motorcycles", payload);
+        const res = await api.post<Motorcycle>("/api/motorcycles", payload);
         toast.success("Motorcycle added to inventory");
         qc.invalidateQueries({ queryKey: ["motorcycles"] });
         qc.invalidateQueries({ queryKey: ["motorcycle-brand-slugs"] });
@@ -530,7 +521,7 @@ export function MotorcycleFormDialog({
         qc.invalidateQueries({ queryKey: ["motorcycle-variant-slugs"] });
         qc.invalidateQueries({ queryKey: ["website-motorcycles"] });
         qc.invalidateQueries({ queryKey: ["website-overview"] });
-        onSaved?.(res.motorcycle);
+        onSaved?.(res);
       }
       onOpenChange(false);
     } catch (e) {
@@ -708,7 +699,7 @@ export function MotorcycleFormDialog({
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               <div className="space-y-1">
                 <Label className="text-xs">Cost price (Rs.)</Label>
-                <Input type="number" min="0" className="h-8 text-sm" value={form.costPrice} onChange={(e) => set("costPrice", e.target.value)} />
+                <Input type="number" min="0" className="h-8 text-sm" value={form.costPrice} onChange={(e) => set("costPrice", e.target.value)} disabled={!!motorcycle} />
                 {err("costPrice")}
               </div>
               <div className="space-y-1">
@@ -718,15 +709,13 @@ export function MotorcycleFormDialog({
               </div>
               {motorcycle && <div className="space-y-1">
                 <Label className="text-xs">Discount (Rs.)</Label>
-                <Input type="number" min="0" className="h-8 text-sm" value={form.discount} onChange={(e) => set("discount", e.target.value)} />
+                <Input type="number" min="0" className="h-8 text-sm" value={form.discount} onChange={(e) => set("discount", e.target.value)} disabled />
               </div>}
             </div>
-            {!motorcycle && (
-              <label className="flex items-center gap-2 text-xs text-slate-600">
-                <input type="checkbox" checked={form.isPricePublished} onChange={(e) => setForm((f) => ({ ...f, isPricePublished: e.target.checked }))} />
-                Publish this price
-              </label>
-            )}
+            <label className="flex items-center gap-2 text-xs text-slate-600">
+              <input type="checkbox" checked={form.isPricePublished} onChange={(e) => setForm((f) => ({ ...f, isPricePublished: e.target.checked }))} />
+              Publish this price
+            </label>
           </section>
 
           <Separator />
@@ -734,17 +723,6 @@ export function MotorcycleFormDialog({
           <section className="space-y-3">
             <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Inventory & Procurement</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {motorcycle && <div className="space-y-1">
-                <Label className="text-xs">Status</Label>
-                <Select value={form.status} onValueChange={(v) => set("status", v)}>
-                  <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {MOTORCYCLE_STATUSES.map((s) => (
-                      <SelectItem key={s} value={s} className="text-xs">{humanize(s)}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>}
               {motorcycle && <div className="space-y-1">
                 <Label className="text-xs">Warranty</Label>
                 <Input className="h-8 text-sm" value={form.warranty} onChange={(e) => set("warranty", e.target.value)} placeholder="e.g. 2 years / 30,000 km" />
@@ -755,7 +733,7 @@ export function MotorcycleFormDialog({
                   <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Select" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="__none" className="text-xs">— None —</SelectItem>
-                    {(suppliersQ.data ?? []).map((s) => (
+                    {(suppliersQ.data?.content ?? []).map((s) => (
                       <SelectItem key={s.id} value={s.id} className="text-xs">{s.name}</SelectItem>
                     ))}
                   </SelectContent>
@@ -838,10 +816,6 @@ export function MotorcycleFormDialog({
             <div className="space-y-1">
               <Label className="text-xs">Warranty</Label>
               <Input className="h-8 text-sm" value={form.modelWarranty} onChange={(e) => set("modelWarranty", e.target.value)} placeholder="e.g. 2 Years" />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs">Hero image URL</Label>
-              <Input className="h-8 text-sm" value={form.heroImageUrl} onChange={(e) => set("heroImageUrl", e.target.value)} placeholder="https://..." />
             </div>
             <div className="space-y-1 sm:col-span-2">
               <Label className="text-xs">Model description</Label>

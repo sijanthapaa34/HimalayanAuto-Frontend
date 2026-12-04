@@ -4,7 +4,8 @@ import { createPortal } from "react-dom";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Printer, PlusCircle } from "lucide-react";
-import { InvoiceDocument, type SaleWithDetails } from "./invoice-document";
+import type { Sale } from "@/lib/types";
+import { InvoiceDocument } from "./invoice-document";
 
 /**
  * Dialog shown right after a completed sale. The on-screen invoice lives in the
@@ -16,7 +17,7 @@ export function InvoicePreviewDialog({
   onOpenChange,
   onNewSale,
 }: {
-  sale: SaleWithDetails | null;
+  sale: Sale | null;
   open: boolean;
   onOpenChange: (o: boolean) => void;
   onNewSale?: () => void;
@@ -27,7 +28,7 @@ export function InvoicePreviewDialog({
         <DialogContent className="sm:max-w-2xl max-h-[92vh] overflow-y-auto">
           <DialogHeader className="no-print">
             <DialogTitle className="text-base">
-              Invoice {sale?.number} {sale?.paymentStatus === "PAID" ? "— Paid" : ""}
+              Invoice {sale?.invoiceNo} {sale?.status === "PAID" ? "— Paid" : ""}
             </DialogTitle>
           </DialogHeader>
           {sale && <InvoiceDocument sale={sale} />}

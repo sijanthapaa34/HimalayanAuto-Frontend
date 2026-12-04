@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import { api, qs } from "@/lib/api";
+import type { PaymentStatus, SaleStatus } from "@/lib/types";
 import { useNav } from "@/lib/store";
 import { formatNPR, formatDate, humanize } from "@/lib/format";
 import { DataTable } from "@/components/shared/data-table";
@@ -77,8 +78,8 @@ interface SalesRow {
   type: string;
   total: number;
   paidAmount: number;
-  paymentStatus: string;
-  status: string;
+  paymentStatus: PaymentStatus;
+  status: SaleStatus;
   userName?: string | null;
 }
 

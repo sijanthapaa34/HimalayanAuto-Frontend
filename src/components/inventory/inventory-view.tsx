@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, qs } from "@/lib/api";
-import { useNav } from "@/lib/store";
+import { useAuth, useNav } from "@/lib/store";
 import { formatNPR } from "@/lib/format";
 import type { InventoryItemListResponse, Product, Supplier } from "@/lib/types";
 import { inventoryListToProduct } from "@/lib/inventory";
@@ -40,6 +40,8 @@ const PAGE_SIZE = 12;
 
 export function InventoryView() {
   const navigate = useNav((s) => s.navigate);
+  const user = useAuth((s) => s.user);
+  const canManage = user?.role === "ADMIN" || user?.role === "SERVICE";
   const [tab, setTab] = useState<"SPARE_PART" | "ACCESSORY">("SPARE_PART");
   const [brandFilter, setBrandFilter] = useState("all");
   const [stockFilter, setStockFilter] = useState("all");
@@ -79,10 +81,17 @@ export function InventoryView() {
     queryFn: () => api.get<ProductStatistics>(`/api/statistics/inventory${qs({ itemType: tab })}`),
   });
 
-  const suppliersQ = useQuery({
-    queryKey: ["suppliers"],
-    queryFn: () => api.get<Supplier[]>("/api/suppliers"),
-  });
+const suppliersQ = useQuery({
+  queryKey: ["suppliers"],
+  queryFn: () =>
+    api.get<{
+      content: Supplier[];
+      totalPages: number;
+      totalElements: number;
+      number: number;
+      size: number;
+    }>("/api/suppliers"),
+});
 
   const items = pageItems(data);
   const totalItems = pageTotal(data);
@@ -211,20 +220,24 @@ export function InventoryView() {
                   <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => navigate("product-details", { id: p.id })}>
                     View
                   </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 text-xs"
-                    onClick={() => {
-                      setEditing(inventoryListToProduct(p));
-                      setFormOpen(true);
-                    }}
-                  >
-                    <Pencil className="h-3 w-3 mr-1" /> Edit
-                  </Button>
-                  <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setAdjusting(inventoryListToProduct(p))}>
-                    <ScanLine className="h-3 w-3 mr-1" /> Adjust
-                  </Button>
+                  {canManage && (
+                    <>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 text-xs"
+                        onClick={() => {
+                          setEditing(inventoryListToProduct(p));
+                          setFormOpen(true);
+                        }}
+                      >
+                        <Pencil className="h-3 w-3 mr-1" /> Edit
+                      </Button>
+                      <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setAdjusting(inventoryListToProduct(p))}>
+                        <ScanLine className="h-3 w-3 mr-1" /> Adjust
+                      </Button>
+                    </>
+                  )}
                 </div>
               ),
             },
@@ -238,12 +251,12 @@ export function InventoryView() {
           pageSize={PAGE_SIZE}
           serverPagination={{ page, pageSize: PAGE_SIZE, totalItems, onPageChange: setPage }}
           emptyMessage={
-            totalItems === 0 && !hasFilters
+            canManage && totalItems === 0 && !hasFilters
               ? `No ${tab === "SPARE_PART" ? "spare parts" : "accessories"} yet`
               : "No items match the current filters"
           }
           emptyAction={
-            totalItems === 0 && !hasFilters ? (
+            canManage && totalItems === 0 && !hasFilters ? (
               <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => { setEditing(null); setFormOpen(true); }}>
                 <Plus className="h-3.5 w-3.5 mr-1.5" /> Add {tab === "SPARE_PART" ? "spare part" : "accessory"}
               </Button>
@@ -251,9 +264,11 @@ export function InventoryView() {
           }
           toolbar={
             <>
-              <Button size="sm" className="h-8 text-xs" onClick={() => { setEditing(null); setFormOpen(true); }}>
-                <Plus className="h-3.5 w-3.5 mr-1.5" /> Add {tab === "SPARE_PART" ? "Spare Part" : "Accessory"}
-              </Button>
+              {canManage && (
+                <Button size="sm" className="h-8 text-xs" onClick={() => { setEditing(null); setFormOpen(true); }}>
+                  <Plus className="h-3.5 w-3.5 mr-1.5" /> Add {tab === "SPARE_PART" ? "Spare Part" : "Accessory"}
+                </Button>
+              )}
               <Select value={brandFilter} onValueChange={(value) => { setBrandFilter(value); setPage(0); }}>
                 <SelectTrigger className="h-8 w-36 text-xs"><SelectValue placeholder="Brand" /></SelectTrigger>
                 <SelectContent>
@@ -276,9 +291,11 @@ export function InventoryView() {
                 <SelectTrigger className="h-8 w-40 text-xs"><SelectValue placeholder="Supplier" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all" className="text-xs">All suppliers</SelectItem>
-                  {(suppliersQ.data ?? []).map((s) => (
-                    <SelectItem key={s.id} value={s.id} className="text-xs">{s.name}</SelectItem>
-                  ))}
+                  {(suppliersQ.data?.content ?? []).map((s) => (
+  <SelectItem key={s.id} value={s.id} className="text-xs">
+    {s.name}
+  </SelectItem>
+))}
                 </SelectContent>
               </Select>
               {(brandFilter !== "all" || stockFilter !== "all" || supplierFilter !== "all") && clearFilters}
@@ -288,16 +305,15 @@ export function InventoryView() {
         />
       </div>
 
-      <ProductFormDialog
-        open={formOpen}
-        product={editing}
-        defaultCategory={tab}
-        onOpenChange={setFormOpen}
-        onSaved={() => {
-          // queries invalidated inside dialog via queryKey prefixes
-        }}
-      />
-      {adjusting && (
+      {canManage && (
+        <ProductFormDialog
+          open={formOpen}
+          product={editing}
+          defaultCategory={tab}
+          onOpenChange={setFormOpen}
+        />
+      )}
+      {canManage && adjusting && (
         <StockAdjustDialog
           open
           product={adjusting}

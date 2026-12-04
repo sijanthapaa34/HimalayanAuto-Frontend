@@ -61,14 +61,47 @@ export interface Customer {
 export interface Supplier {
   id: string;
   name: string;
-  company?: string | null;
-  contactPerson?: string | null;
+  pan?: string | null;
   phone: string;
   email?: string | null;
   address?: string | null;
-  category?: string | null;
+  contactPerson?: string | null;
+  contactPhone?: string | null;
+  isActive: boolean;
   notes?: string | null;
-  status: string;
+  createdAt: string;
+}
+
+export interface CreateSupplierRequest {
+  name: string;
+  pan?: string | null;
+  phone: string;
+  email?: string | null;
+  address?: string | null;
+  contactPerson?: string | null;
+  contactPhone?: string | null;
+  notes?: string | null;
+}
+
+export interface UpdateSupplierRequest {
+  name: string;
+  pan?: string | null;
+  phone: string;
+  email?: string | null;
+  address?: string | null;
+  contactPerson?: string | null;
+  contactPhone?: string | null;
+  isActive?: boolean;
+  notes?: string | null;
+}
+
+export interface SupplierSummary {
+  id: string;
+  name: string;
+  phone: string;
+  contactPerson?: string | null;
+  address?: string | null;
+  isActive: boolean;
 }
 
 export interface VehicleOwnership {
@@ -99,6 +132,15 @@ export interface Motorcycle {
   sellingPrice: number;
   discount: number;
   status: string;
+  isPricePublished?: boolean;
+  customerId?: string | null;
+  events?: {
+    id: string;
+    eventType: string;
+    occurredAt: string;
+    userId: string | null;
+    reason: string | null;
+  }[];
   warranty?: string | null;
   supplierId?: string | null;
   supplier?: Supplier | null;
@@ -227,6 +269,7 @@ export interface InventoryItemListResponse {
   sellingPrice: number;
   costPrice: number;
   stockValue: number;
+  location: string | null;
   minStock: number;
   maxStock: number | null;
   statusCategories: string[];
@@ -272,6 +315,17 @@ export interface InventoryItemResponse {
   updatedAt: string;
   compatibilities: InventoryCompatibilityResponse[] | null;
 }
+export interface PurchaseOrderListRecord {
+  id: string;
+  poNo: string;
+  supplierName: string;
+  poDate: string;
+  invoiceNo: string | null;
+  itemCount: number;
+  grandTotal: number;
+  paymentStatus: PaymentStatus;
+  status: string;
+}
 
 export interface PurchaseOrderItemRecord {
   id: string;
@@ -302,6 +356,7 @@ export interface PurchaseOrderRecord {
   subtotal: number;
   taxAmount: number;
   shippingCost: number;
+  paymentStatus: PaymentStatus;
   grandTotal: number;
   paidAmount: number;
   orderedAt?: string | null;
@@ -341,7 +396,13 @@ export interface StockMovement {
 export interface CreateStockMovementRequest {
   itemId: string;
   movementType: StockMovementType;
-  qtyDelta: number;
+  qty: number;
+  reason: string;
+}
+
+export interface StockAdjustmentRequest {
+  qtyOnHand: number;
+  location: string;
   reason: string;
 }
 
@@ -369,7 +430,7 @@ export interface Purchase {
   date: string;
   invoiceNumber?: string | null;
   status: string;
-  paymentStatus: string;
+  paymentStatus: PaymentStatus;
   total: number;
   notes?: string | null;
   userName?: string | null;
@@ -379,61 +440,92 @@ export interface Purchase {
 
 export interface SaleItem {
   id: string;
-  saleId: string;
-  productId?: string | null;
-  product?: { id: string; name: string; sku: string; costPrice: number } | null;
-  motorcycleId?: string | null;
-  motorcycle?: Motorcycle | null;
-  name: string;
-  sku?: string | null;
-  quantity: number;
+  motorcycleId: string | null;
+  inventoryItemId: string | null;
+  itemSku: string | null;
+  description: string;
+  qty: number;
   unitPrice: number;
-  discount: number;
-  total: number;
+  lineDiscount: number;
+  lineTotal: number;
 }
 
 export interface Payment {
   id: string;
-  number: string;
-  saleId?: string | null;
-  purchaseId?: string | null;
-  jobCardId?: string | null;
+  method: PaymentMethod;
   amount: number;
-  method: string;
-  reference?: string | null;
-  notes?: string | null;
-  userName?: string | null;
-  date: string;
-  sale?: { number: string; customerName?: string } | null;
-  purchase?: { number: string } | null;
-  jobCard?: { number: string } | null;
+  status: PaymentStatus;
+  reference: string | null;
+  bankOrPayer: string | null;
+  instrumentDate: string | null;
+  clearedAt: string | null;
+  recordedBy: string | null;
+  createdAt: string;
 }
 
 export interface Sale {
   id: string;
-  number: string;
-  customerId?: string | null;
-  customer?: Customer | null;
-  walkInName?: string | null;
-  customerName?: string;
-  type: string;
-  date: string;
+  invoiceNo: string;
+  customerId: string | null;
+  customerName: string | null;
+  salespersonId: string | null;
+  salespersonName: string | null;
   subtotal: number;
-  discountTotal: number;
-  taxPercent: number;
-  taxAmount: number;
-  total: number;
+  discount: number;
+  taxableAmount: number;
+  vatAmount: number;
+  grandTotal: number;
+  status: SaleStatus;
   paidAmount: number;
-  paymentStatus: string;
-  status: string;
-  discountApprovedBy?: string | null;
-  notes?: string | null;
-  userName?: string | null;
-  jobCardId?: string | null;
+  outstanding: number;
+  invoicedAt: string | null;
+  paidAt: string | null;
   items: SaleItem[];
-  payments?: Payment[];
+  payments: Payment[];
   createdAt: string;
 }
+
+export interface SaleSummary {
+  id: string;
+  invoiceNo: string;
+  customerName: string | null;
+  salespersonName: string | null;
+  subtotal: number;
+  discount: number;
+  grandTotal: number;
+  paidAmount: number;
+  outstanding: number;
+  status: SaleStatus;
+  invoicedAt: string | null;
+  createdAt: string;
+}
+
+export interface PaymentListItem extends Payment {
+  saleId: string;
+  invoiceNo: string;
+  customerName: string | null;
+}
+
+export const SALE_STATUSES = [
+  "DRAFT",
+  "INVOICED",
+  "PAID",
+  "PARTIAL",
+  "REFUNDED",
+  "CANCELLED",
+] as const;
+
+export type SaleStatus = (typeof SALE_STATUSES)[number];
+
+export const PAYMENT_STATUSES = [
+  "UNPAID",
+  "PENDING",
+  "CLEARED",
+  "BOUNCED",
+  "REFUNDED",
+] as const;
+
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 
 export interface JobCardPart {
   id: string;
@@ -464,7 +556,6 @@ export interface JobCard {
   bikeRegNumber?: string | null;
   bikeChassis?: string | null;
   bikeEngine?: string | null;
-  appointmentId?: string | null;
   date: string;
   odometer?: number | null;
   serviceType: string;
@@ -487,28 +578,6 @@ export interface JobCard {
   completedAt?: string | null;
   deliveredAt?: string | null;
   parts: JobCardPart[];
-  createdAt: string;
-}
-
-export interface ServiceAppointment {
-  id: string;
-  number: string;
-  customerId: string;
-  customer?: Customer | null;
-  customerName?: string;
-  customerPhone?: string;
-  motorcycleId?: string | null;
-  motorcycle?: Motorcycle | null;
-  bikeBrand?: string | null;
-  bikeModel?: string | null;
-  bikeRegNumber?: string | null;
-  date: string;
-  timeSlot?: string | null;
-  serviceType: string;
-  complaints?: string | null;
-  status: string;
-  jobCardId?: string | null;
-  notes?: string | null;
   createdAt: string;
 }
 
@@ -658,10 +727,8 @@ export type ViewKey =
   | "suppliers"
   | "customers"
   | "customer-details"
-  | "workshop"
   | "jobcards"
   | "jobcard-details"
-  | "appointments"
   | "pos"
   | "sales"
   | "invoice-details"
@@ -683,37 +750,69 @@ export interface NavState {
   view: ViewKey;
   params: Record<string, string>;
 }
-
 export const MOTORCYCLE_STATUSES = [
+  "ORDERED",
   "IN_TRANSIT",
-  "IN_STOCK",
+  "RECEIVED",
+  "INSPECTED",
+  "AVAILABLE",
   "RESERVED",
   "SOLD",
   "DELIVERED",
-  "UNDER_INSPECTION",
-  "UNAVAILABLE",
+  "DAMAGED",
+  "RETURNED",
+  "OUTSIDER",
+  "DISCONTINUED",
+  "WRITTEN_OFF",
 ] as const;
 
 export const JOB_STATUSES = [
-  "OPEN",
+  "CREATED",
+  "DIAGNOSING",
+  "AWAITING_APPROVAL",
+  "APPROVED",
   "IN_PROGRESS",
-  "WAITING_PARTS",
-  "READY",
-  "COMPLETED",
+  "QUALITY_CHECK",
+  "READY_FOR_DELIVERY",
   "DELIVERED",
-  "CANCELLED",
+  "CANCELLED_BY_CUSTOMER",
+  "CANCELLED_BY_SHOWROOM",
 ] as const;
 
 export const SERVICE_TYPES = [
-  "GENERAL_SERVICE",
-  "PAID_SERVICE",
-  "FREE_SERVICE",
+  "REGULAR_SERVICE",
   "REPAIR",
-  "WARRANTY_CLAIM",
+  "WARRANTY_SERVICE",
   "ACCIDENT_REPAIR",
-  "PARTS_REPLACEMENT",
-  "OIL_CHANGE",
-  "INSPECTION",
+  "PRE_DELIVERY_INSPECTION",
+  "PARTS_FITTING",
+  "ELECTRICAL_WORK",
+  "OTHER",
 ] as const;
 
-export const PAYMENT_METHODS = ["CASH", "BANK_TRANSFER", "CARD", "QR_WALLET"] as const;
+export type ServiceType = (typeof SERVICE_TYPES)[number];
+
+export const SERVICE_TYPE_LABELS: Record<ServiceType, string> = {
+  REGULAR_SERVICE: "Regular Service",
+  REPAIR: "Repair",
+  WARRANTY_SERVICE: "Warranty Service",
+  ACCIDENT_REPAIR: "Accident Repair",
+  PRE_DELIVERY_INSPECTION: "Pre-Delivery Inspection",
+  PARTS_FITTING: "Parts Fitting",
+  ELECTRICAL_WORK: "Electrical Work",
+  OTHER: "Other",
+};
+
+export const PAYMENT_METHODS = [
+  "CASH",
+  "BANK_TRANSFER",
+  "CHEQUE",
+  "ESEWA",
+  "KHALTI",
+  "FONEPAY",
+  "FINANCE_COMPANY_DISBURSEMENT",
+] as const;
+
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+export const SALES_VAT_RATE = 0.13;

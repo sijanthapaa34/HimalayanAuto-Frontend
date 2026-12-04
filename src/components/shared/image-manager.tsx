@@ -1,17 +1,14 @@
 "use client";
 
-// ImageManager — add, upload, preview, reorder and remove listing photos.
-// Used by the inventory forms (motorcycle / product) and the Website Management
-// listing editors so photos can be managed from either place.
-//
-// Photos are uploaded to /api/uploads (stored under public/uploads) or pasted
-// as external URLs. The first image is the cover shown across the website.
+// ImageManager — add, upload, preview, reorder and remove website listing photos.
+// Photos are uploaded to /api/uploads or pasted as external URLs. The first
+// image is the cover shown across the website.
 
 import { useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ImagePlus, Link2, Loader2, Star, Trash2, Upload } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { api } from "@/lib/api";
+import { API_BASE_URL, api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -51,7 +48,10 @@ export function ImageManager({
     setUploading(true);
     try {
       const res = await api.post<{ urls: string[] }>("/api/uploads", form);
-      onChange([...images, ...res.urls]);
+      const uploadedUrls = res.urls.map((url) =>
+        new URL(url, `${API_BASE_URL}/`).toString(),
+      );
+      onChange([...images, ...uploadedUrls]);
       toast.success(res.urls.length === 1 ? "Photo added" : `${res.urls.length} photos added`);
       setPopoverOpen(false);
     } catch (e) {
@@ -174,7 +174,7 @@ export function ImageManager({
               <input
                 ref={fileRef}
                 type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                accept="image/jpeg,image/png,image/webp,image/gif"
                 multiple
                 className="hidden"
                 onChange={(e) => uploadFiles(e.target.files)}

@@ -10,7 +10,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
 import { ImagePlaceholder } from "@/components/shared/image-placeholder";
 import { EmptyState } from "@/components/shared/empty-state";
-import { formatNPR, formatDate, humanize } from "@/lib/format";
+import { formatNPR, formatDate, formatNepalDate, humanize } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -47,7 +47,7 @@ import {
   Wallet,
   CalendarDays,
 } from "lucide-react";
-import type { Customer, Sale, JobCard, VehicleOwnership, ServiceAppointment } from "@/lib/types";
+import type { Customer, Sale, JobCard, VehicleOwnership } from "@/lib/types";
 
 const PROVINCES = [
   "Bagmati",
@@ -299,7 +299,6 @@ interface CustomerDetail extends Customer {
   motorcycles: (VehicleOwnership & { motorcycle: { brand: string; model: string; year: number; color: string; vin: string; id: string; status: string } })[];
   sales: Sale[];
   jobCards: JobCard[];
-  appointments: ServiceAppointment[];
 }
 
 export function CustomerDetailsView({ params }: { params: Record<string, string> }) {
@@ -313,10 +312,12 @@ export function CustomerDetailsView({ params }: { params: Record<string, string>
   });
 
   const c = data?.customer;
-  const totalSpent = (c?.sales ?? []).filter((s) => s.status !== "CANCELLED").reduce((sum, s) => sum + s.total, 0);
+  const totalSpent = (c?.sales ?? [])
+    .filter((s) => s.status !== "CANCELLED")
+    .reduce((sum, s) => sum + s.grandTotal, 0);
   const outstanding = (c?.sales ?? [])
     .filter((s) => s.status !== "CANCELLED")
-    .reduce((sum, s) => sum + (s.total - s.paidAmount), 0);
+    .reduce((sum, s) => sum + s.outstanding, 0);
 
   if (isLoading) {
     return <div className="p-6 text-sm text-muted-foreground">Loading customer...</div>;
@@ -329,7 +330,7 @@ export function CustomerDetailsView({ params }: { params: Record<string, string>
     <div>
       <PageHeader
         title={c.name}
-        description={`${c.type === "BUSINESS" ? "Business" : "Individual"} customer · Registered ${formatDate(c.createdAt)}`}
+        description={`${c.type === "BUSINESS" ? "Business" : "Individual"} customer · Registered ${formatNepalDate(c.createdAt)}`}
         onBack={() => navigate("customers")}
         actions={
           <>
@@ -423,18 +424,18 @@ export function CustomerDetailsView({ params }: { params: Record<string, string>
                     <TableHead className="text-xs">Date</TableHead>
                     <TableHead className="text-xs">Items</TableHead>
                     <TableHead className="text-xs text-right">Total</TableHead>
-                    <TableHead className="text-xs">Payment</TableHead>
+                    <TableHead className="text-xs text-right">Paid</TableHead>
                     <TableHead className="text-xs">Status</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {c.sales.map((s) => (
                     <TableRow key={s.id} className="cursor-pointer" onClick={() => navigate("invoice-details", { id: s.id })}>
-                      <TableCell className="text-xs font-medium">{s.number}</TableCell>
-                      <TableCell className="text-xs">{formatDate(s.date)}</TableCell>
+                      <TableCell className="text-xs font-medium">{s.invoiceNo}</TableCell>
+                      <TableCell className="text-xs">{formatNepalDate(s.invoicedAt ?? s.createdAt)}</TableCell>
                       <TableCell className="text-xs">{s.items.length} item(s)</TableCell>
-                      <TableCell className="text-xs text-right font-medium">{formatNPR(s.total)}</TableCell>
-                      <TableCell className="text-xs">{humanize(s.paymentStatus)}</TableCell>
+                      <TableCell className="text-xs text-right font-medium">{formatNPR(s.grandTotal)}</TableCell>
+                      <TableCell className="text-xs">{formatNPR(s.paidAmount)}</TableCell>
                       <TableCell><StatusBadge value={s.status} /></TableCell>
                     </TableRow>
                   ))}

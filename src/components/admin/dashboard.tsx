@@ -18,6 +18,7 @@ import {
   Line,
 } from "recharts";
 import { api } from "@/lib/api";
+import type { PaymentStatus, SaleStatus } from "@/lib/types";
 import { useAuth, useNav } from "@/lib/store";
 import { formatNPR, humanize, timeAgo } from "@/lib/format";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -39,7 +40,6 @@ import {
   Receipt,
   Plus,
   ArrowRight,
-  ClipboardList,
   Truck,
   History,
   TrendingUp,
@@ -97,8 +97,8 @@ interface DashSale {
   number: string;
   date: string;
   total: number;
-  paymentStatus: string;
-  status: string;
+  paymentStatus: PaymentStatus;
+  status: SaleStatus;
   customerName: string;
   userName?: string | null;
 }
@@ -152,8 +152,7 @@ interface DashPayload {
   inventoryDistribution?: { category: string; count: number; stockValue: number }[];
   recentJobCards?: DashJob[];
   topProducts?: { name: string; qty: number; revenue: number }[];
-  todayAppointments?: { id: string; number: string; timeSlot?: string | null; serviceType: string; status: string; jobCardId?: string | null; customerName: string; bikeReg: string }[];
-  recentPurchases?: { id: string; number: string; date: string; status: string; paymentStatus: string; total: number; supplierName: string }[];
+  recentPurchases?: { id: string; number: string; date: string; status: string; paymentStatus: PaymentStatus; total: number; supplierName: string }[];
   todayJobs?: DashJob[];
   activeJobCards?: DashJob[];
   recentTransactions?: DashSale[];
@@ -586,8 +585,6 @@ function ServiceDashboard({ data, isLoading }: { data?: DashPayload; isLoading: 
           { label: "Receive Stock", icon: Truck, onClick: () => navigate("purchase-details", { id: "new" }) },
           { label: "Add Spare Part", icon: Package, onClick: () => navigate("inventory") },
           { label: "Find Customer", icon: Users, onClick: () => navigate("customers") },
-          { label: "Appointments", icon: CalendarClock, onClick: () => navigate("appointments") },
-          { label: "Workshop", icon: ClipboardList, onClick: () => navigate("workshop") },
         ]}
       />
 
@@ -604,47 +601,13 @@ function ServiceDashboard({ data, isLoading }: { data?: DashPayload; isLoading: 
             <StatCard label="Vehicles Waiting" value={jobs?.open ?? 0} icon={Bike} hint="Awaiting service" />
           </div>
 
-          <div className="grid lg:grid-cols-2 gap-3 mb-4">
-            {/* Today's schedule */}
-            <MiniListCard
-              title="Today's Schedule"
-              action={
-                <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => navigate("appointments")}>
-                  Appointments <ArrowRight className="ml-1 h-3 w-3" />
-                </Button>
-              }
-            >
-              {(data?.todayAppointments ?? []).length === 0 ? (
-                <EmptyMini text="No appointments scheduled for today" />
-              ) : (
-                <div className="divide-y">
-                  {(data?.todayAppointments ?? []).map((a) => (
-                    <div key={a.id} className="py-2 flex items-center gap-2 px-1">
-                      <span className="text-[11px] font-mono text-slate-600 bg-slate-100 rounded px-1.5 py-0.5 shrink-0">{a.timeSlot ?? "—"}</span>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-medium text-slate-800 truncate">{a.customerName}</p>
-                        <p className="text-[11px] text-muted-foreground truncate">
-                          {a.bikeReg} · {humanize(a.serviceType)}
-                        </p>
-                      </div>
-                      <StatusBadge value={a.status} className="shrink-0" />
-                      {a.jobCardId && (
-                        <Button variant="outline" size="sm" className="h-7 text-xs shrink-0" onClick={() => navigate("jobcard-details", { id: a.jobCardId as string })}>
-                          Open JC
-                        </Button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </MiniListCard>
-
+          <div className="mb-4">
             {/* Active job cards */}
             <MiniListCard
               title="Active Job Cards"
               action={
-                <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => navigate("workshop")}>
-                  Workshop <ArrowRight className="ml-1 h-3 w-3" />
+                <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => navigate("jobcards")}>
+                  Job Cards <ArrowRight className="ml-1 h-3 w-3" />
                 </Button>
               }
             >

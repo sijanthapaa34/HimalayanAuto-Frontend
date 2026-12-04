@@ -5,20 +5,28 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { useNav } from "@/lib/store";
+import { useAuth, useNav } from "@/lib/store";
 import { formatNPR, formatDate, formatDateTime, humanize } from "@/lib/format";
-import type { Motorcycle, VehicleOwnership, JobCard, SaleItem } from "@/lib/types";
+import type { Customer, Motorcycle } from "@/lib/types";
 import { MOTORCYCLE_STATUSES } from "@/lib/types";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ImagePlaceholder } from "@/components/shared/image-placeholder";
-import { parseImages, publicDiscountPercent, publicPrice } from "@/components/website/hooks";
+import { CustomerPicker } from "@/components/shared/customer-picker";
+import { parseImages } from "@/components/website/hooks";
 import { WebsiteStatusBadge } from "@/components/website/shared";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Table,
   TableBody,
@@ -34,15 +42,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Pencil, Star, Wrench, Globe2 } from "lucide-react";
+import { Pencil, Wrench, Globe2 } from "lucide-react";
 import { toast } from "sonner";
 import { MotorcycleFormDialog } from "./motorcycle-form";
 
-interface MotorcycleDetailData {
-  motorcycle: Motorcycle;
-  ownerships: (VehicleOwnership & { customer: { id: string; name: string; phone: string } })[];
-  jobCards: (JobCard & { customer: { id: string; name: string } | null })[];
-  saleItems: (SaleItem & { sale: { id: string; number: string; date: string; status: string; paymentStatus: string } })[];
+interface MotorcycleJobCardSummary {
+  id: string;
+  jobCardNo: string;
+  status: string;
+  serviceType: string;
+  createdAt: string;
+  total: number;
+}
+
+interface MotorcycleJobCardPage {
+  content: MotorcycleJobCardSummary[];
 }
 
 interface TimelineEvent {
@@ -51,6 +65,17 @@ interface TimelineEvent {
   detail: string;
   tone: "created" | "stock" | "sale" | "service" | "owner";
 }
+
+const MOTORCYCLE_STATUS_TRANSITIONS: Record<string, readonly string[]> = {
+  ORDERED: ["IN_TRANSIT"],
+  IN_TRANSIT: ["RECEIVED", "DAMAGED"],
+  RECEIVED: ["INSPECTED", "DAMAGED"],
+  INSPECTED: ["AVAILABLE", "DAMAGED"],
+  AVAILABLE: ["DAMAGED", "DISCONTINUED", "WRITTEN_OFF"],
+  SOLD: ["DELIVERED"],
+  DAMAGED: ["INSPECTED", "WRITTEN_OFF"],
+  RETURNED: ["INSPECTED"],
+};
 
 const DOT: Record<TimelineEvent["tone"], string> = {
   created: "bg-slate-400",
@@ -71,9 +96,15 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 export function MotorcycleDetailsView({ params }: { params: Record<string, string> }) {
   const navigate = useNav((s) => s.navigate);
+  const user = useAuth((s) => s.user);
   const qc = useQueryClient();
   const [editOpen, setEditOpen] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [releasingReservation, setReleasingReservation] = useState(false);
+  const [reservationOpen, setReservationOpen] = useState(false);
+  const [reservationCustomer, setReservationCustomer] = useState<Customer | null>(null);
+  const [reserving, setReserving] = useState(false);
 
   const { data: m, isLoading, isError, error } = useQuery({
     queryKey: ["motorcycle", params.id],
@@ -81,15 +112,19 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
     enabled: !!params.id,
   });
 
-  const {
-    data: detailData,
-    isError: detailDataFailed,
-    error: detailDataError,
-  } = useQuery({
-    queryKey: ["motorcycle-details", params.id],
+  const registrationNumber = m?.regNo?.trim() ?? "";
+  const ownerQuery = useQuery({
+    queryKey: ["motorcycle-owner", m?.customerId],
+    queryFn: () => api.get<Customer>(`/api/customers/${m?.customerId}`),
+    enabled: !!m?.customerId,
+  });
+  const serviceHistoryQuery = useQuery({
+    queryKey: ["motorcycle-service-history", m?.id, registrationNumber],
     queryFn: () =>
-      api.get<MotorcycleDetailData>(`/api/motorcycle-details?id=${encodeURIComponent(params.id)}`),
-    enabled: !!params.id,
+      api.get<MotorcycleJobCardPage>(
+        `/api/job-cards?regNo=${encodeURIComponent(registrationNumber)}&size=100`
+      ),
+    enabled: !!registrationNumber,
   });
 
   const timeline = useMemo<TimelineEvent[]>(() => {
@@ -101,75 +136,58 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
       detail: `Initial status: ${humanize(m.status)}`,
       tone: "created",
     });
-    if (m.purchaseDate) {
+    for (const event of m.events ?? []) {
+      const tone =
+        event.eventType === "SOLD" || event.eventType === "DELIVERED"
+          ? "sale"
+          : event.eventType === "RESERVED"
+            ? "owner"
+            : "stock";
       ev.push({
-        date: m.purchaseDate,
-        label: "Purchased / received",
-        detail: m.supplier?.name ? `From ${m.supplier.name}` : "Stock intake",
-        tone: "stock",
+        date: event.occurredAt,
+        label: humanize(event.eventType),
+        detail: event.reason ?? "",
+        tone,
       });
-    }
-    for (const si of detailData?.saleItems ?? []) {
-      ev.push({
-        date: si.sale.date,
-        label: `Sold — ${si.sale.number}`,
-        detail: `${humanize(si.sale.status)} · ${humanize(si.sale.paymentStatus)}`,
-        tone: "sale",
-      });
-    }
-    for (const jobCard of detailData?.jobCards ?? []) {
-      ev.push({
-        date: jobCard.date,
-        label: `Service ${jobCard.number}`,
-        detail: `${humanize(jobCard.serviceType)} · ${humanize(jobCard.status)}`,
-        tone: "service",
-      });
-    }
-    for (const ownership of detailData?.ownerships ?? []) {
-      ev.push({
-        date: ownership.startDate,
-        label: `Ownership — ${ownership.customer?.name ?? "Customer"}`,
-        detail: ownership.regNumber ? `Registered as ${ownership.regNumber}` : "Ownership started",
-        tone: "owner",
-      });
-      if (ownership.endDate) {
-        ev.push({
-          date: ownership.endDate,
-          label: `Ownership ended — ${ownership.customer?.name ?? "Customer"}`,
-          detail: "Transferred / resold",
-          tone: "owner",
-        });
-      }
     }
     return ev.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-  }, [m, detailData]);
+  }, [m]);
 
   async function changeStatus(status: string) {
     if (!m || status === m.status) return;
+    setUpdatingStatus(true);
     try {
-      await api.patch(`/api/motorcycle-details?id=${m.id}`, { status });
+      const updated = await api.patch<Motorcycle>(
+        `/api/motorcycles/${m.id}/status`,
+        { newStatus: status, reason: "Updated from motorcycle inventory" }
+      );
+      qc.setQueryData(["motorcycle", params.id], updated);
       toast.success(
         status === "SOLD" || status === "DELIVERED"
           ? `Status updated to ${humanize(status)} — removed from website`
           : `Status updated to ${humanize(status)}`
       );
       qc.invalidateQueries({ queryKey: ["motorcycle", params.id] });
-      qc.invalidateQueries({ queryKey: ["motorcycle-details", params.id] });
       qc.invalidateQueries({ queryKey: ["motorcycles"] });
       qc.invalidateQueries({ queryKey: ["website-motorcycles"] });
       qc.invalidateQueries({ queryKey: ["website-overview"] });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to update status");
+    } finally {
+      setUpdatingStatus(false);
     }
   }
 
   async function toggleWebsitePublish() {
     if (!m) return;
-    const next = m.websiteStatus === "PUBLISHED" ? "UNPUBLISHED" : "PUBLISHED";
+    const next = !m.isPricePublished;
     setPublishing(true);
     try {
-      await api.patch(`/api/motorcycle-details?id=${m.id}`, { websiteStatus: next });
-      toast.success(next === "PUBLISHED" ? "Published to the website" : "Unpublished from the website");
+      const updated = await api.put<Motorcycle>(`/api/motorcycles/${m.id}`, {
+        isPricePublished: next,
+      });
+      qc.setQueryData(["motorcycle", params.id], updated);
+      toast.success(next ? "Published to the website" : "Unpublished from the website");
       qc.invalidateQueries({ queryKey: ["motorcycle", params.id] });
       qc.invalidateQueries({ queryKey: ["website-motorcycles"] });
       qc.invalidateQueries({ queryKey: ["website-overview"] });
@@ -177,6 +195,51 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
       toast.error(e instanceof Error ? e.message : "Failed to update website status");
     } finally {
       setPublishing(false);
+    }
+  }
+
+  async function releaseReservation() {
+    if (!m) return;
+    setReleasingReservation(true);
+    try {
+      const updated = await api.del<Motorcycle>(
+        `/api/motorcycles/${m.id}/reservation?reason=${encodeURIComponent("Released by staff")}`
+      );
+      qc.setQueryData(["motorcycle", params.id], updated);
+      qc.invalidateQueries({ queryKey: ["motorcycles"] });
+      qc.invalidateQueries({ queryKey: ["website-motorcycles"] });
+      qc.invalidateQueries({ queryKey: ["website-overview"] });
+      toast.success("Motorcycle reservation released");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to release reservation");
+    } finally {
+      setReleasingReservation(false);
+    }
+  }
+
+  async function reserveForCustomer() {
+    if (!m || !reservationCustomer) {
+      toast.error("Select a customer to reserve this motorcycle");
+      return;
+    }
+
+    setReserving(true);
+    try {
+      const updated = await api.post<Motorcycle>(`/api/motorcycles/${m.id}/reserve`, {
+        customerId: reservationCustomer.id,
+        holdHours: 72,
+      });
+      qc.setQueryData(["motorcycle", params.id], updated);
+      qc.invalidateQueries({ queryKey: ["motorcycles"] });
+      qc.invalidateQueries({ queryKey: ["website-motorcycles"] });
+      qc.invalidateQueries({ queryKey: ["website-overview"] });
+      setReservationOpen(false);
+      setReservationCustomer(null);
+      toast.success(`Motorcycle reserved for ${reservationCustomer.name}`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to reserve motorcycle");
+    } finally {
+      setReserving(false);
     }
   }
 
@@ -206,10 +269,8 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
 
   const finalPrice = m.sellingPrice - (m.discount || 0);
   const expectedProfit = finalPrice - m.costPrice;
-  const currentOwner = detailData?.ownerships.find((ownership) => !ownership.endDate);
   const cover = parseImages(m.websiteImages)[0];
-  const websitePublished = m.websiteStatus === "PUBLISHED";
-  const websitePct = publicDiscountPercent(m);
+  const websitePublished = m.isPricePublished === true;
 
   return (
     <div>
@@ -219,28 +280,38 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
         onBack={() => navigate("motorcycles")}
         actions={
           <>
-            <Select value={m.status} onValueChange={changeStatus}>
-              <SelectTrigger className="h-8 w-44 text-xs" aria-label="Change status">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {MOTORCYCLE_STATUSES.map((s) => (
-                  <SelectItem key={s} value={s} className="text-xs">{humanize(s)}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Button size="sm" className="h-8 text-xs" onClick={() => setEditOpen(true)}>
-              <Pencil className="h-3.5 w-3.5 mr-1.5" /> Edit
-            </Button>
+            <Badge variant="outline" className="text-xs">
+                {humanize(m.status)}
+            </Badge>
+            {(user?.role === "ADMIN" || user?.role === "SERVICE") && (
+              <Button size="sm" className="h-8 text-xs" onClick={() => setEditOpen(true)}>
+                <Pencil className="h-3.5 w-3.5 mr-1.5" /> Edit
+              </Button>
+            )}
+            {m.status === "RESERVED" && (user?.role === "ADMIN" || user?.role === "SALES") && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 text-xs"
+                onClick={() => void releaseReservation()}
+                disabled={releasingReservation}
+              >
+                {releasingReservation ? "Releasing..." : "Release reservation"}
+              </Button>
+            )}
+            {m.status === "AVAILABLE" && (user?.role === "ADMIN" || user?.role === "SALES") && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 text-xs"
+                onClick={() => setReservationOpen(true)}
+              >
+                Reserve for customer
+              </Button>
+            )}
           </>
         }
       />
-
-      {detailDataFailed && (
-        <p role="alert" className="mb-3 text-xs text-red-600">
-          Could not load motorcycle history{detailDataError instanceof Error ? `: ${detailDataError.message}` : "."}
-        </p>
-      )}
 
       {/* Identity strip */}
       <Card className="border shadow-none mb-4">
@@ -256,7 +327,33 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
             <ImagePlaceholder kind="motorcycle" className="h-24 w-36 shrink-0" label="No photo yet" />
           )}
           <div className="flex-1 grid grid-cols-2 sm:grid-cols-4 gap-3 content-start text-xs">
-            <Field label="Status"><StatusBadge value={m.status} /></Field>
+            <div>
+              <p className="text-[11px] text-muted-foreground">Status</p>
+              {user?.role === "ADMIN" || user?.role === "SERVICE" ? (
+                <Select
+                  value={m.status}
+                  onValueChange={(status) => void changeStatus(status)}
+                  disabled={updatingStatus}
+                >
+                  <SelectTrigger className="mt-1 h-8 w-full text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {MOTORCYCLE_STATUSES.filter(
+                      (status) =>
+                        status === m.status ||
+                        MOTORCYCLE_STATUS_TRANSITIONS[m.status]?.includes(status)
+                    ).map((status) => (
+                      <SelectItem key={status} value={status} className="text-xs">
+                        {humanize(status)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <div className="mt-1"><StatusBadge value={m.status} /></div>
+              )}
+            </div>
             <Field label="Engine No."><span className="font-mono">{m.engineNo}</span></Field>
             <Field label="Reg. No.">{m.regNo ?? "Not registered"}</Field>
             <Field label="Expected sale price">
@@ -265,7 +362,9 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
                 <span className="ml-1.5 text-[11px] text-muted-foreground line-through">{formatNPR(m.sellingPrice)}</span>
               )}
             </Field>
-            <Field label="Current owner">{currentOwner ? currentOwner.customer?.name ?? "—" : "Showroom stock"}</Field>
+            <Field label="Current owner">
+              {ownerQuery.data?.name ?? (m.customerId ? "Loading..." : "Showroom stock")}
+            </Field>
             <Field label="Added on">{formatDate(m.createdAt)}</Field>
           </div>
         </CardContent>
@@ -323,43 +422,26 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
         <CardHeader className="pb-2">
           <CardTitle className="text-sm flex items-center gap-1.5">
             <Globe2 className="h-3.5 w-3.5 text-orange-600" /> Website Listing
-            <WebsiteStatusBadge value={m.websiteStatus} className="ml-1" />
-            {(m.websiteFeatured) && (
-              <Badge variant="outline" className="text-[10px] bg-amber-50 text-amber-700 border-amber-200">
-                <Star className="h-2.5 w-2.5 mr-0.5 fill-amber-400 text-amber-400" /> Featured
-              </Badge>
-            )}
+            <WebsiteStatusBadge value={websitePublished ? "PUBLISHED" : "UNPUBLISHED"} className="ml-1" />
           </CardTitle>
         </CardHeader>
         <CardContent className="text-xs space-y-3">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 gap-3">
             <Field label="Public price">
               {websitePublished ? (
-                <span className="flex items-center gap-1.5">
-                  {websitePct > 0 && <span className="line-through text-muted-foreground">{formatNPR(m.websitePrice ?? m.sellingPrice)}</span>}
-                  <span className="font-semibold text-orange-600">{formatNPR(publicPrice(m))}</span>
-                  {websitePct > 0 && (
-                    <span className="rounded bg-orange-100 px-1 py-0.5 text-[10px] font-semibold text-orange-700">{websitePct}% OFF</span>
-                  )}
-                </span>
+                <span className="font-semibold text-orange-600">{formatNPR(m.sellingPrice)}</span>
               ) : (
                 <span className="text-muted-foreground">Not shown (unpublished)</span>
               )}
             </Field>
-            <Field label="Photos">{parseImages(m.websiteImages).length} added</Field>
-            <Field label="Website discount">{websitePct > 0 ? `${websitePct}%` : "—"}</Field>
-            <Field label="Published on">{m.websitePublishedAt ? formatDate(m.websitePublishedAt) : "—"}</Field>
           </div>
-          {m.websiteDescription && (
-            <p className="rounded bg-slate-50 border p-2 text-slate-700 whitespace-pre-line">{m.websiteDescription}</p>
-          )}
           <div className="flex flex-wrap gap-2 pt-0.5">
               <Button
                 size="sm"
                 variant={websitePublished ? "outline" : "default"}
                 className="h-7 text-xs"
-                disabled={publishing || (!websitePublished && (m.status === "SOLD" || m.status === "DELIVERED"))}
-                title={!websitePublished && (m.status === "SOLD" || m.status === "DELIVERED") ? "Sold or delivered units cannot be published" : undefined}
+                disabled={publishing || (!websitePublished && m.status !== "AVAILABLE")}
+                title={!websitePublished && m.status !== "AVAILABLE" ? "Only available motorcycles can be published" : undefined}
                 onClick={toggleWebsitePublish}
               >
                 {websitePublished ? "Unpublish from website" : "Publish to website"}
@@ -374,44 +456,26 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-4">
         <Card className="border shadow-none">
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm">Ownership History</CardTitle>
+            <CardTitle className="text-sm">Current owner</CardTitle>
           </CardHeader>
           <CardContent>
-            {(detailData?.ownerships ?? []).length === 0 ? (
+            {ownerQuery.isError ? (
+              <p role="alert" className="text-xs text-red-600 py-3 text-center">
+                Could not load owner details{ownerQuery.error instanceof Error ? `: ${ownerQuery.error.message}` : "."}
+              </p>
+            ) : ownerQuery.isLoading ? (
+              <p className="text-xs text-muted-foreground py-3 text-center">Loading owner details...</p>
+            ) : !ownerQuery.data ? (
               <p className="text-xs text-muted-foreground py-3 text-center">Still showroom stock — no owner yet.</p>
             ) : (
-              <div className="space-y-2">
-                {(detailData?.ownerships ?? []).map((ownership) => {
-                  const current = !ownership.endDate;
-                  return (
-                    <button
-                      key={ownership.id}
-                      type="button"
-                      className={
-                        "w-full flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-xs " +
-                        (current ? "border-orange-300 bg-orange-50/60" : "bg-white hover:bg-slate-50")
-                      }
-                      onClick={() => ownership.customer && navigate("customer-details", { id: ownership.customer.id })}
-                    >
-                      <div className="min-w-0">
-                        <p className="font-medium text-slate-800 flex items-center gap-2">
-                          {ownership.customer?.name ?? "—"}
-                          {current && (
-                            <Badge variant="outline" className="text-[10px] border-orange-300 text-orange-700 bg-white">Current owner</Badge>
-                          )}
-                        </p>
-                        <p className="text-[11px] text-muted-foreground">
-                          {formatDate(ownership.startDate)} → {ownership.endDate ? formatDate(ownership.endDate) : "present"}
-                          {ownership.regNumber ? ` · Reg ${ownership.regNumber}` : ""}
-                        </p>
-                      </div>
-                      {ownership.customer?.phone && (
-                        <span className="font-mono text-[11px] text-muted-foreground shrink-0">{ownership.customer.phone}</span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+              <button
+                type="button"
+                className="w-full flex items-center justify-between gap-2 rounded-md border border-orange-300 bg-orange-50/60 px-3 py-2 text-left text-xs"
+                onClick={() => navigate("customer-details", { id: ownerQuery.data.id })}
+              >
+                <span className="font-medium text-slate-800">{ownerQuery.data.name}</span>
+                <span className="font-mono text-[11px] text-muted-foreground">{ownerQuery.data.phone}</span>
+              </button>
             )}
           </CardContent>
         </Card>
@@ -419,7 +483,15 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
         <Card className="border shadow-none">
           <CardHeader className="pb-2"><CardTitle className="text-sm">Service History</CardTitle></CardHeader>
           <CardContent>
-            {(detailData?.jobCards ?? []).length === 0 ? (
+            {serviceHistoryQuery.isError ? (
+              <p role="alert" className="text-xs text-red-600 py-3 text-center">
+                Could not load service history{serviceHistoryQuery.error instanceof Error ? `: ${serviceHistoryQuery.error.message}` : "."}
+              </p>
+            ) : !registrationNumber ? (
+              <p className="text-xs text-muted-foreground py-3 text-center">A registration number is required to link service visits.</p>
+            ) : serviceHistoryQuery.isLoading ? (
+              <p className="text-xs text-muted-foreground py-3 text-center">Loading service history...</p>
+            ) : (serviceHistoryQuery.data?.content ?? []).length === 0 ? (
               <p className="text-xs text-muted-foreground py-3 text-center">No service visits recorded for this bike.</p>
             ) : (
               <div className="max-h-60 overflow-y-auto rounded-md border bg-white">
@@ -434,14 +506,14 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {(detailData?.jobCards ?? []).map((jobCard) => (
+                    {(serviceHistoryQuery.data?.content ?? []).map((jobCard) => (
                       <TableRow
                         key={jobCard.id}
                         className="cursor-pointer"
                         onClick={() => navigate("jobcard-details", { id: jobCard.id })}
                       >
-                        <TableCell className="text-xs font-medium">{jobCard.number}</TableCell>
-                        <TableCell className="text-xs whitespace-nowrap">{formatDate(jobCard.date)}</TableCell>
+                        <TableCell className="text-xs font-medium">{jobCard.jobCardNo}</TableCell>
+                        <TableCell className="text-xs whitespace-nowrap">{formatDate(jobCard.createdAt)}</TableCell>
                         <TableCell className="text-xs">{humanize(jobCard.serviceType)}</TableCell>
                         <TableCell><StatusBadge value={jobCard.status} /></TableCell>
                         <TableCell className="text-xs text-right font-medium">{formatNPR(jobCard.total)}</TableCell>
@@ -481,7 +553,47 @@ export function MotorcycleDetailsView({ params }: { params: Record<string, strin
         </CardContent>
       </Card>
 
-      <MotorcycleFormDialog open={editOpen} motorcycle={m} onOpenChange={setEditOpen} />
+      {editOpen && <MotorcycleFormDialog open motorcycle={m} onOpenChange={setEditOpen} />}
+      <Dialog
+        open={reservationOpen}
+        onOpenChange={(open) => {
+          setReservationOpen(open);
+          if (!open) setReservationCustomer(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Reserve motorcycle</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2">
+            <p className="text-xs text-muted-foreground">
+              This reservation holds the motorcycle for 72 hours.
+            </p>
+            <CustomerPicker
+              value={reservationCustomer}
+              onChange={setReservationCustomer}
+              allowCreate
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setReservationOpen(false)}
+              disabled={reserving}
+            >
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => void reserveForCustomer()}
+              disabled={reserving || !reservationCustomer}
+            >
+              {reserving ? "Reserving..." : "Confirm reservation"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

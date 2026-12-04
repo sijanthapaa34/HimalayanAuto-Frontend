@@ -2,14 +2,8 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { formatNPR, formatDate, humanize } from "@/lib/format";
-import type { Sale, SaleItem, Payment, Customer } from "@/lib/types";
-
-export interface SaleWithDetails extends Sale {
-  items: SaleItem[];
-  payments?: Payment[];
-  customer?: Customer | null;
-}
+import { formatNPR, formatNepalDate, humanize } from "@/lib/format";
+import type { Sale } from "@/lib/types";
 
 /** Fetch shop settings (name / address / phone / invoice footer). */
 export function useShopSettings(): Record<string, string> {
@@ -30,7 +24,7 @@ export function InvoiceDocument({
   sale,
   settings,
 }: {
-  sale: SaleWithDetails;
+  sale: Sale;
   settings?: Record<string, string>;
 }) {
   const fetched = useShopSettings();
@@ -41,21 +35,21 @@ export function InvoiceDocument({
   const shopPhone = cfg.shop_phone || "061-560888";
   const footer = cfg.invoice_footer || "Thank you for your business!";
 
-  const paid =
-    sale.payments && sale.payments.length > 0
-      ? sale.payments.reduce((s, p) => s + p.amount, 0)
-      : sale.paidAmount;
-  const balance = Math.max(0, sale.total - paid);
+  const paid = sale.paidAmount;
+  const balance = sale.outstanding;
 
-  let stampText = "DUE";
+  let stampText = humanize(sale.status);
   let stampCls = "border-red-500 text-red-600";
-  if (sale.status === "PENDING_APPROVAL") {
-    stampText = "PENDING APPROVAL";
+  if (sale.status === "DRAFT") {
+    stampText = "DRAFT";
     stampCls = "border-amber-500 text-amber-600";
   } else if (sale.status === "CANCELLED") {
     stampText = "CANCELLED";
     stampCls = "border-red-500 text-red-600";
-  } else if (sale.paymentStatus === "PAID") {
+  } else if (sale.status === "REFUNDED") {
+    stampText = "REFUNDED";
+    stampCls = "border-red-500 text-red-600";
+  } else if (sale.status === "PAID") {
     stampText = "PAID";
     stampCls = "border-emerald-600 text-emerald-700";
   }
@@ -72,8 +66,8 @@ export function InvoiceDocument({
           </div>
           <div className="sm:text-right">
             <p className="text-base font-bold uppercase tracking-wide">Invoice</p>
-            <p className="font-mono text-sm font-semibold">{sale.number}</p>
-            <p className="text-xs text-slate-600 mt-1">Date: {formatDate(sale.date)}</p>
+            <p className="font-mono text-sm font-semibold">{sale.invoiceNo}</p>
+            <p className="text-xs text-slate-600 mt-1">Date: {formatNepalDate(sale.invoicedAt ?? sale.createdAt)}</p>
             <div className={`mt-2 inline-block border-2 px-2 py-0.5 text-[11px] font-bold uppercase tracking-widest ${stampCls}`}>
               {stampText}
             </div>
@@ -85,24 +79,12 @@ export function InvoiceDocument({
           <div className="min-w-0">
             <p className="text-[10px] font-semibold uppercase text-slate-500 tracking-wide">Billed To</p>
             <p className="text-sm font-semibold mt-0.5 truncate">
-              {sale.customer?.name ?? sale.walkInName ?? "Walk-in Customer"}
+              {sale.customerName ?? "Walk-in Customer"}
             </p>
-            {sale.customer?.phone && (
-              <p className="text-xs text-slate-600">Phone: +977 {sale.customer.phone}</p>
-            )}
-            {sale.customer?.address && (
-              <p className="text-xs text-slate-600">
-                {sale.customer.address}
-                {sale.customer.district ? `, ${sale.customer.district}` : ""}
-              </p>
-            )}
           </div>
           <div className="text-xs text-slate-600 sm:text-right space-y-0.5 shrink-0">
-            <p>Type: {humanize(sale.type)}</p>
-            <p>Served by: {sale.userName ?? "—"}</p>
-            {sale.discountApprovedBy && (
-              <p>Discount approved by: {sale.discountApprovedBy}</p>
-            )}
+            <p>Sale Status: {humanize(sale.status)}</p>
+            <p>Served by: {sale.salespersonName ?? "—"}</p>
           </div>
         </div>
 
@@ -119,19 +101,19 @@ export function InvoiceDocument({
             </tr>
           </thead>
           <tbody>
-            {sale.items.map((it, i) => (
+            {(sale.items ?? []).map((it, i) => (
               <tr key={it.id}>
                 <td className="border border-slate-300 px-2 py-1.5 text-center text-slate-600">{i + 1}</td>
                 <td className="border border-slate-300 px-2 py-1.5">
-                  <p className="font-medium">{it.name}</p>
-                  {it.sku && <p className="font-mono text-[10px] text-slate-500">{it.sku}</p>}
+                  <p className="font-medium">{it.description}</p>
+                  {it.itemSku && <p className="font-mono text-[10px] text-slate-500">{it.itemSku}</p>}
                 </td>
-                <td className="border border-slate-300 px-2 py-1.5 text-center">{it.quantity}</td>
+                <td className="border border-slate-300 px-2 py-1.5 text-center">{it.qty}</td>
                 <td className="border border-slate-300 px-2 py-1.5 text-right tabular-nums">{formatNPR(it.unitPrice)}</td>
                 <td className="border border-slate-300 px-2 py-1.5 text-right tabular-nums">
-                  {it.discount > 0 ? formatNPR(it.discount) : "—"}
+                  {it.lineDiscount > 0 ? formatNPR(it.lineDiscount) : "—"}
                 </td>
-                <td className="border border-slate-300 px-2 py-1.5 text-right font-medium tabular-nums">{formatNPR(it.total)}</td>
+                <td className="border border-slate-300 px-2 py-1.5 text-right font-medium tabular-nums">{formatNPR(it.lineTotal)}</td>
               </tr>
             ))}
           </tbody>
@@ -148,16 +130,20 @@ export function InvoiceDocument({
               <tr>
                 <td className="py-0.5 pr-8 text-slate-600">Discount</td>
                 <td className="py-0.5 text-right font-medium tabular-nums">
-                  {sale.discountTotal > 0 ? `- ${formatNPR(sale.discountTotal)}` : formatNPR(0)}
+                  {sale.discount > 0 ? `- ${formatNPR(sale.discount)}` : formatNPR(0)}
                 </td>
               </tr>
               <tr>
-                <td className="py-0.5 pr-8 text-slate-600">Tax ({sale.taxPercent}%)</td>
-                <td className="py-0.5 text-right font-medium tabular-nums">{formatNPR(sale.taxAmount)}</td>
+                <td className="py-0.5 pr-8 text-slate-600">Taxable Amount</td>
+                <td className="py-0.5 text-right font-medium tabular-nums">{formatNPR(sale.taxableAmount)}</td>
+              </tr>
+              <tr>
+                <td className="py-0.5 pr-8 text-slate-600">VAT (13%)</td>
+                <td className="py-0.5 text-right font-medium tabular-nums">{formatNPR(sale.vatAmount)}</td>
               </tr>
               <tr className="border-t-2 border-slate-800">
                 <td className="pt-1.5 pr-8 font-bold uppercase">Grand Total</td>
-                <td className="pt-1.5 text-right font-bold text-sm tabular-nums">{formatNPR(sale.total)}</td>
+                <td className="pt-1.5 text-right font-bold text-sm tabular-nums">{formatNPR(sale.grandTotal)}</td>
               </tr>
               <tr>
                 <td className="py-0.5 pr-8 text-slate-600">Paid</td>
@@ -174,7 +160,7 @@ export function InvoiceDocument({
         </div>
 
         {/* Payments */}
-        {sale.payments && sale.payments.length > 0 && (
+        {sale.payments.length > 0 && (
           <div className="mt-5">
             <p className="text-[10px] font-semibold uppercase text-slate-500 tracking-wide mb-1">Payments Received</p>
             <table className="w-full border-collapse text-xs">
@@ -182,6 +168,7 @@ export function InvoiceDocument({
                 <tr className="bg-slate-50">
                   <th className="border border-slate-300 px-2 py-1 text-left">Receipt #</th>
                   <th className="border border-slate-300 px-2 py-1 text-left">Method</th>
+                  <th className="border border-slate-300 px-2 py-1 text-left">Status</th>
                   <th className="border border-slate-300 px-2 py-1 text-left">Reference</th>
                   <th className="border border-slate-300 px-2 py-1 text-right">Amount</th>
                   <th className="border border-slate-300 px-2 py-1 text-right">Date</th>
@@ -190,22 +177,16 @@ export function InvoiceDocument({
               <tbody>
                 {sale.payments.map((p) => (
                   <tr key={p.id}>
-                    <td className="border border-slate-300 px-2 py-1 font-mono">{p.number}</td>
+                    <td className="border border-slate-300 px-2 py-1 font-mono">—</td>
                     <td className="border border-slate-300 px-2 py-1">{humanize(p.method)}</td>
+                    <td className="border border-slate-300 px-2 py-1">{humanize(p.status)}</td>
                     <td className="border border-slate-300 px-2 py-1">{p.reference ?? "—"}</td>
                     <td className="border border-slate-300 px-2 py-1 text-right font-medium tabular-nums">{formatNPR(p.amount)}</td>
-                    <td className="border border-slate-300 px-2 py-1 text-right">{formatDate(p.date)}</td>
+                    <td className="border border-slate-300 px-2 py-1 text-right">{formatNepalDate(p.clearedAt ?? p.createdAt)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
-        )}
-
-        {sale.notes && (
-          <div className="mt-4 text-xs text-slate-600">
-            <span className="font-semibold">Notes: </span>
-            {sale.notes}
           </div>
         )}
 

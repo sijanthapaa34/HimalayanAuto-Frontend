@@ -10,6 +10,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Textarea } from "@/components/ui/textarea";
 import { Loader2 } from "lucide-react";
 
 export function ConfirmDialog({
@@ -21,6 +22,7 @@ export function ConfirmDialog({
   cancelLabel = "Cancel",
   destructive = false,
   loading = false,
+  reasonInput,
   onConfirm,
 }: {
   open: boolean;
@@ -31,6 +33,14 @@ export function ConfirmDialog({
   cancelLabel?: string;
   destructive?: boolean;
   loading?: boolean;
+  reasonInput?: {
+    value: string;
+    onChange: (value: string) => void;
+    label: string;
+    placeholder?: string;
+    maxLength?: number;
+    required?: boolean;
+  };
   onConfirm: () => void;
 }) {
   return (
@@ -40,10 +50,29 @@ export function ConfirmDialog({
           <AlertDialogTitle>{title}</AlertDialogTitle>
           {description && <AlertDialogDescription>{description}</AlertDialogDescription>}
         </AlertDialogHeader>
+        {reasonInput && (
+          <label className="space-y-1 text-sm">
+            <span className="text-xs font-medium">
+              {reasonInput.label}
+              {reasonInput.required ? " *" : ""}
+            </span>
+            <Textarea
+              value={reasonInput.value}
+              onChange={(event) => reasonInput.onChange(event.target.value)}
+              placeholder={reasonInput.placeholder}
+              maxLength={reasonInput.maxLength}
+              disabled={loading}
+              className="min-h-20 text-sm"
+            />
+          </label>
+        )}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={loading}>{cancelLabel}</AlertDialogCancel>
           <AlertDialogAction
-            disabled={loading}
+            disabled={
+              loading ||
+              (reasonInput?.required === true && !reasonInput.value.trim())
+            }
             onClick={(e) => {
               e.preventDefault();
               onConfirm();

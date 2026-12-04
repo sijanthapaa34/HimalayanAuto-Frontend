@@ -7,7 +7,7 @@
 import type { ViewKey } from "@/lib/types";
 import { DashboardView, ReportsView, NotificationsView, UsersView, SettingsView } from "@/components/admin";
 import { InventoryView, MotorcyclesView, ProductDetailsView, MotorcycleDetailsView, MovementsView, PurchasesView, PurchaseDetailsView, SuppliersView } from "@/components/inventory";
-import { WorkshopView, JobCardsView, JobCardDetailsView, AppointmentsView } from "@/components/garage";
+import { JobCardsView, JobCardDetailsView } from "@/components/garage";
 import { POSView, SalesHistoryView, InvoiceDetailsView, PaymentsView } from "@/components/sales";
 import { CustomersView, CustomerDetailsView } from "@/components/customers";
 import {
@@ -48,14 +48,10 @@ export function ViewRenderer() {
     case "suppliers":
       return <SuppliersView />;
     // Garage
-    case "workshop":
-      return <WorkshopView />;
     case "jobcards":
       return <JobCardsView />;
     case "jobcard-details":
       return <JobCardDetailsView params={params} />;
-    case "appointments":
-      return <AppointmentsView />;
     // Sales
     case "pos":
       return <POSView />;
@@ -93,7 +89,7 @@ export function ViewRenderer() {
     case "website-inquiries":
       return <WebsiteInquiriesView />;
     case "website-preview":
-      return <WebsitePreviewView params={params} />;
+      return <WebsitePreviewView />;
     default:
       return <DashboardView />;
   }
