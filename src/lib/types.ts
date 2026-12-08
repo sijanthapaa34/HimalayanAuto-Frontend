@@ -49,13 +49,54 @@ export interface Customer {
   phone: string;
   email?: string | null;
   address?: string | null;
-  province?: string | null;
+  wardNo?: string | null;
+  city?: string | null;
   district?: string | null;
-  municipality?: string | null;
-  ward?: string | null;
-  type: string;
+  province?: string | null;
+  type: CustomerType;
+  panOrVat?: string | null;
+  consentSms?: boolean | null;
+  consentEmail?: boolean | null;
   notes?: string | null;
+  acquisitionSource?: string | null;
   createdAt: string;
+}
+
+export const CUSTOMER_TYPES = [
+  "INDIVIDUAL",
+  "CORPORATE",
+  "FOREIGN_TOURIST",
+] as const;
+export type CustomerType = (typeof CUSTOMER_TYPES)[number];
+
+export interface CreateCustomerRequest {
+  name: string;
+  phone: string;
+  email?: string | null;
+  address?: string | null;
+  wardNo?: string | null;
+  city?: string | null;
+  district?: string | null;
+  province?: string | null;
+  type?: CustomerType | null;
+  panOrVat?: string | null;
+  consentSms?: boolean | null;
+  consentEmail?: boolean | null;
+  notes?: string | null;
+  acquisitionSource?: string | null;
+}
+
+export interface UpdateCustomerRequest {
+  name?: string | null;
+  email?: string | null;
+  address?: string | null;
+  wardNo?: string | null;
+  city?: string | null;
+  district?: string | null;
+  province?: string | null;
+  type?: CustomerType | null;
+  panOrVat?: string | null;
+  notes?: string | null;
 }
 
 export interface Supplier {
@@ -581,18 +622,6 @@ export interface JobCard {
   createdAt: string;
 }
 
-export interface AppNotification {
-  id: string;
-  type: string;
-  title: string;
-  message: string;
-  roles: string;
-  refType?: string | null;
-  refId?: string | null;
-  read: boolean;
-  createdAt: string;
-}
-
 // ===== Website Management =====
 
 export interface WebsiteBanner {
@@ -704,13 +733,39 @@ export interface WebsiteOverviewStats {
 
 export interface StaffUser {
   id: string;
-  username: string;
+  fullName: string;
+  isActive: boolean;
+  roles: string[];
+}
+
+export interface StaffUserDetails extends StaffUser {
   email: string;
-  name: string;
-  role: Role;
-  phone?: string | null;
-  active: boolean;
+  phone: string | null;
+  lastLoginAt: string | null;
   createdAt: string;
+}
+
+export interface StaffRole {
+  id: string;
+  slug: string;
+  name: string;
+  description: string | null;
+  isSystem: boolean;
+  permissions: string[];
+}
+
+export interface CreateStaffUserRequest {
+  email: string;
+  password: string;
+  fullName: string;
+  phone: string | null;
+  roleIds: string[];
+}
+
+export interface UpdateStaffUserRequest {
+  fullName: string;
+  phone: string;
+  roleIds: string[];
 }
 
 // ===== Navigation =====
@@ -733,8 +788,6 @@ export type ViewKey =
   | "sales"
   | "invoice-details"
   | "payments"
-  | "reports"
-  | "notifications"
   | "users"
   | "settings"
   // Website Management

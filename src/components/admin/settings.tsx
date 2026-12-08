@@ -80,7 +80,7 @@ export function SettingsView() {
               <CardTitle className="text-sm flex items-center gap-1.5">
                 <Store className="h-4 w-4 text-orange-600" /> Business Info
               </CardTitle>
-              <CardDescription className="text-xs">Shown on invoices and reports.</CardDescription>
+              <CardDescription className="text-xs">Shown on invoices.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="space-y-1">

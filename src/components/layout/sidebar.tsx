@@ -10,8 +10,6 @@ import {
   ShoppingCart,
   Receipt,
   Truck,
-  BarChart3,
-  Bell,
   Settings as SettingsIcon,
   UserCog,
   Warehouse,
@@ -71,8 +69,6 @@ const NAV_SECTIONS: { heading: string; items: NavItem[] }[] = [
     heading: "Business",
     items: [
       { key: "customers", label: "Customers", icon: Users, view: "customers" },
-      { key: "reports", label: "Reports", icon: BarChart3, view: "reports" },
-      { key: "notifications", label: "Notifications", icon: Bell, view: "notifications" },
     ],
   },
   {

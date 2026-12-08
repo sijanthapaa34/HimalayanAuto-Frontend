@@ -4,20 +4,18 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, qs } from "@/lib/api";
 import { useNav } from "@/lib/store";
+import { pageItems, pageTotal, type PagedList } from "@/lib/pagination";
 import { DataTable } from "@/components/shared/data-table";
-import { StatusBadge } from "@/components/shared/status-badge";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
-import { ImagePlaceholder } from "@/components/shared/image-placeholder";
 import { EmptyState } from "@/components/shared/empty-state";
-import { formatNPR, formatDate, formatNepalDate, humanize } from "@/lib/format";
-import { Badge } from "@/components/ui/badge";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { formatNepalDate, humanize } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Dialog,
   DialogContent,
@@ -26,28 +24,15 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { toast } from "sonner";
+import { Users, UserPlus, Pencil, Trash2 } from "lucide-react";
 import {
-  Users,
-  UserPlus,
-  Phone,
-  Bike,
-  Receipt,
-  Wrench,
-  ArrowLeft,
-  Pencil,
-  Wallet,
-  CalendarDays,
-} from "lucide-react";
-import type { Customer, Sale, JobCard, VehicleOwnership } from "@/lib/types";
+  CUSTOMER_TYPES,
+  type CreateCustomerRequest,
+  type Customer,
+  type CustomerType,
+  type UpdateCustomerRequest,
+} from "@/lib/types";
 
 const PROVINCES = [
   "Bagmati",
@@ -59,8 +44,10 @@ const PROVINCES = [
   "Sudurpashchim",
 ];
 
-interface CustomerRow extends Customer {
-  _count?: { sales: number; jobCards: number; motorcycles: number };
+const PAGE_SIZE = 12;
+
+function isCustomerType(value: string): value is CustomerType {
+  return CUSTOMER_TYPES.some((type) => type === value);
 }
 
 export function CustomersView() {
@@ -68,13 +55,25 @@ export function CustomersView() {
   const qc = useQueryClient();
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Customer | null>(null);
+  const [page, setPage] = useState(0);
+  const [search, setSearch] = useState("");
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["customers"],
-    queryFn: () => api.get<{ items: CustomerRow[] }>("/api/customers"),
+  const {
+    data: customerPage,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
+    queryKey: ["customers", page, search],
+    queryFn: () =>
+      api.get<PagedList<Customer>>(
+        `/api/customers${qs({ search: search.trim(), page, size: PAGE_SIZE })}`
+      ),
   });
 
-  const customers = data?.items ?? [];
+  const customers = pageItems(customerPage);
+  const totalCustomers = pageTotal(customerPage);
 
   return (
     <div>
@@ -89,76 +88,109 @@ export function CustomersView() {
       />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-        <StatCard label="Total Customers" value={customers.length} icon={Users} />
+        <StatCard label="Total Customers" value={totalCustomers} icon={Users} />
         <StatCard
-          label="Business Accounts"
-          value={customers.filter((c) => c.type === "BUSINESS").length}
+          label="Corporate (this page)"
+          value={customers.filter((c) => c.type === "CORPORATE").length}
           icon={Users}
           tone="brand"
         />
         <StatCard
-          label="Individual"
-          value={customers.filter((c) => c.type !== "BUSINESS").length}
+          label="Individual (this page)"
+          value={customers.filter((c) => c.type === "INDIVIDUAL").length}
           icon={Users}
         />
-        <StatCard label="Registered This View" value={customers.length > 0 ? customers[0].createdAt?.slice(0, 10) : "—"} icon={UserPlus} hint="Latest registration" />
+        <StatCard
+          label="Foreign tourists (this page)"
+          value={customers.filter((c) => c.type === "FOREIGN_TOURIST").length}
+          icon={UserPlus}
+        />
       </div>
 
-      <DataTable
-        columns={[
-          {
-            key: "name",
-            header: "Customer",
-            render: (c) => (
-              <div>
-                <p className="font-medium text-slate-800">{c.name}</p>
-                <p className="text-[11px] text-muted-foreground">{c.type === "BUSINESS" ? "Business" : "Individual"} · since {formatDate(c.createdAt)}</p>
-              </div>
-            ),
-          },
-          {
-            key: "phone",
-            header: "Phone",
-            render: (c) => (
-              <span className="font-mono text-xs">+977 {c.phone}</span>
-            ),
-          },
-          { key: "address", header: "Address", render: (c) => <span className="text-xs">{c.address ?? "—"}, {c.district ?? ""}</span> },
-          { key: "motorcycles", header: "Vehicles", className: "text-center", render: (c) => <Badge variant="outline" className="text-[11px]">{c._count?.motorcycles ?? 0}</Badge> },
-          { key: "sales", header: "Purchases", className: "text-center", render: (c) => <Badge variant="outline" className="text-[11px]">{c._count?.sales ?? 0}</Badge> },
-          { key: "jobCards", header: "Services", className: "text-center", render: (c) => <Badge variant="outline" className="text-[11px]">{c._count?.jobCards ?? 0}</Badge> },
-          {
-            key: "actions",
-            header: "",
-            className: "text-right w-24",
-            render: (c) => (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 text-xs"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  navigate("customer-details", { id: c.id });
-                }}
-              >
-                View
-              </Button>
-            ),
-          },
-        ]}
-        rows={customers}
-        loading={isLoading}
-        searchable
-        searchPlaceholder="Search name or phone..."
-        pageSize={12}
-        emptyMessage="No customers found"
-        emptyAction={
-          <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => setFormOpen(true)}>
-            <UserPlus className="h-3.5 w-3.5 mr-1.5" /> Add first customer
+      {isError ? (
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-md border p-4 text-sm text-red-600">
+          <span>
+            Could not load customers
+            {error instanceof Error ? `: ${error.message}` : "."}
+          </span>
+          <Button variant="outline" size="sm" onClick={() => void refetch()}>
+            Retry
           </Button>
-        }
-        onRowClick={(c) => navigate("customer-details", { id: c.id })}
-      />
+        </div>
+      ) : (
+        <DataTable<Customer>
+          columns={[
+            {
+              key: "name",
+              header: "Customer",
+              render: (c) => (
+                <div>
+                  <p className="font-medium text-slate-800">{c.name}</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {humanize(c.type)} · since {formatNepalDate(c.createdAt)}
+                  </p>
+                </div>
+              ),
+            },
+            {
+              key: "phone",
+              header: "Phone",
+              render: (c) => (
+                <span className="font-mono text-xs">+977 {c.phone}</span>
+              ),
+            },
+            {
+              key: "address",
+              header: "Address",
+              render: (c) => (
+                <span className="text-xs">
+                  {[c.address, c.city, c.district, c.province].filter(Boolean).join(", ") || "—"}
+                </span>
+              ),
+            },
+            {
+              key: "actions",
+              header: "",
+              className: "text-right w-24",
+              render: (c) => (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 text-xs"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    navigate("customer-details", { id: c.id });
+                  }}
+                >
+                  View
+                </Button>
+              ),
+            },
+          ]}
+          rows={customers}
+          loading={isLoading}
+          searchable
+          searchValue={search}
+          onSearchChange={(value) => {
+            setSearch(value);
+            setPage(0);
+          }}
+          searchPlaceholder="Search name, phone or email..."
+          serverPagination={{
+            page,
+            pageSize: PAGE_SIZE,
+            totalItems: totalCustomers,
+            onPageChange: setPage,
+          }}
+          emptyMessage="No customers found"
+          emptyAction={
+            <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => setFormOpen(true)}>
+              <UserPlus className="h-3.5 w-3.5 mr-1.5" /> Add first customer
+            </Button>
+          }
+          onRowClick={(c) => navigate("customer-details", { id: c.id })}
+        />
+      )}
 
       <CustomerFormDialog
         open={formOpen}
@@ -198,28 +230,61 @@ function CustomerFormDialogInner({
   onSaved?: (c: Customer) => void;
 }) {
   const qc = useQueryClient();
-  const [form, setForm] = useState<Partial<Customer>>(customer ?? { type: "INDIVIDUAL" });
-  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState<Partial<Customer>>(
+    customer ?? { type: "INDIVIDUAL" }
+  );
 
   const save = useMutation({
     mutationFn: async () => {
-      if (!form.name?.trim() || !form.phone?.trim()) throw new Error("Name and phone are required");
+      if (!form.name?.trim()) throw new Error("Customer name is required");
+
       if (customer) {
-        await api.patch(`/api/customer-details?id=${customer.id}`, form);
-      } else {
-        await api.post("/api/customers", form);
+        const request: UpdateCustomerRequest = {
+          name: form.name.trim(),
+          email: form.email?.trim() ?? "",
+          address: form.address?.trim() ?? "",
+          wardNo: form.wardNo?.trim() ?? "",
+          city: form.city?.trim() ?? "",
+          district: form.district?.trim() ?? "",
+          province: form.province?.trim() ?? "",
+          type: form.type ?? "INDIVIDUAL",
+          panOrVat: form.panOrVat?.trim() ?? "",
+          notes: form.notes?.trim() ?? "",
+        };
+        return api.put<Customer>(`/api/customers/${customer.id}`, request);
       }
+      const phone = form.phone?.trim() ?? "";
+      if (!phone) throw new Error("Phone number is required");
+      const request: CreateCustomerRequest = {
+        name: form.name.trim(),
+        phone,
+        email: form.email?.trim() || null,
+        address: form.address?.trim() || null,
+        wardNo: form.wardNo?.trim() || null,
+        city: form.city?.trim() || null,
+        district: form.district?.trim() || null,
+        province: form.province?.trim() || null,
+        type: form.type ?? "INDIVIDUAL",
+        panOrVat: form.panOrVat?.trim() || null,
+        notes: form.notes?.trim() || null,
+      };
+      return api.post<Customer>("/api/customers", request);
     },
-    onSuccess: () => {
+    onSuccess: (savedCustomer) => {
       toast.success(customer ? "Customer updated" : "Customer created");
       onOpenChange(false);
       qc.invalidateQueries({ queryKey: ["customers"] });
-      onSaved?.(form as Customer);
+      if (customer) {
+        qc.invalidateQueries({ queryKey: ["customer", customer.id] });
+      }
+      onSaved?.(savedCustomer);
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Failed to save"),
   });
 
-  const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
+  const setField = <K extends keyof Customer>(key: K, value: Customer[K]) => {
+    setForm((current) => ({ ...current, [key]: value }));
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -230,23 +295,34 @@ function CustomerFormDialogInner({
         <div className="grid grid-cols-2 gap-3">
           <div className="col-span-2 space-y-1">
             <Label className="text-xs">Full name / Business name *</Label>
-            <Input className="h-8 text-sm" value={form.name ?? ""} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Rajesh Karki" />
+            <Input className="h-8 text-sm" value={form.name ?? ""} onChange={(e) => setField("name", e.target.value)} placeholder="e.g. Rajesh Karki" />
           </div>
           <div className="space-y-1">
             <Label className="text-xs">Phone (+977) *</Label>
-            <Input className="h-8 text-sm" value={form.phone ?? ""} onChange={(e) => set("phone", e.target.value)} placeholder="98XXXXXXXX" />
+            <Input
+              className="h-8 text-sm"
+              value={form.phone ?? ""}
+              onChange={(e) => setField("phone", e.target.value)}
+              placeholder="98XXXXXXXX"
+              disabled={!!customer}
+            />
+            {customer && (
+              <p className="text-[10px] text-muted-foreground">
+                Phone number cannot be changed from this form.
+              </p>
+            )}
           </div>
           <div className="space-y-1">
             <Label className="text-xs">Email</Label>
-            <Input className="h-8 text-sm" value={form.email ?? ""} onChange={(e) => set("email", e.target.value)} placeholder="optional" />
+            <Input className="h-8 text-sm" value={form.email ?? ""} onChange={(e) => setField("email", e.target.value)} placeholder="optional" />
           </div>
           <div className="col-span-2 space-y-1">
             <Label className="text-xs">Address</Label>
-            <Input className="h-8 text-sm" value={form.address ?? ""} onChange={(e) => set("address", e.target.value)} placeholder="Street / locality" />
+            <Input className="h-8 text-sm" value={form.address ?? ""} onChange={(e) => setField("address", e.target.value)} placeholder="Street / locality" />
           </div>
           <div className="space-y-1">
             <Label className="text-xs">Province</Label>
-            <Select value={form.province ?? ""} onValueChange={(v) => set("province", v)}>
+            <Select value={form.province ?? ""} onValueChange={(v) => setField("province", v)}>
               <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Select" /></SelectTrigger>
               <SelectContent>
                 {PROVINCES.map((p) => (
@@ -257,29 +333,41 @@ function CustomerFormDialogInner({
           </div>
           <div className="space-y-1">
             <Label className="text-xs">District</Label>
-            <Input className="h-8 text-sm" value={form.district ?? ""} onChange={(e) => set("district", e.target.value)} placeholder="e.g. Kaski" />
+            <Input className="h-8 text-sm" value={form.district ?? ""} onChange={(e) => setField("district", e.target.value)} placeholder="e.g. Kaski" />
           </div>
           <div className="space-y-1">
-            <Label className="text-xs">Municipality</Label>
-            <Input className="h-8 text-sm" value={form.municipality ?? ""} onChange={(e) => set("municipality", e.target.value)} placeholder="e.g. Pokhara Metropolitan" />
+            <Label className="text-xs">City / Municipality</Label>
+            <Input className="h-8 text-sm" value={form.city ?? ""} onChange={(e) => setField("city", e.target.value)} placeholder="e.g. Pokhara Metropolitan" />
           </div>
           <div className="space-y-1">
             <Label className="text-xs">Ward</Label>
-            <Input className="h-8 text-sm" value={form.ward ?? ""} onChange={(e) => set("ward", e.target.value)} placeholder="e.g. 8" />
+            <Input className="h-8 text-sm" value={form.wardNo ?? ""} onChange={(e) => setField("wardNo", e.target.value)} placeholder="e.g. 8" />
           </div>
           <div className="space-y-1">
             <Label className="text-xs">Customer type</Label>
-            <Select value={form.type ?? "INDIVIDUAL"} onValueChange={(v) => set("type", v)}>
+            <Select
+              value={form.type ?? "INDIVIDUAL"}
+              onValueChange={(v) => {
+                if (isCustomerType(v)) setField("type", v);
+              }}
+            >
               <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="INDIVIDUAL" className="text-xs">Individual</SelectItem>
-                <SelectItem value="BUSINESS" className="text-xs">Business</SelectItem>
+                {CUSTOMER_TYPES.map((type) => (
+                  <SelectItem key={type} value={type} className="text-xs">
+                    {humanize(type)}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
           <div className="col-span-2 space-y-1">
+            <Label className="text-xs">PAN / VAT number</Label>
+            <Input className="h-8 text-sm" value={form.panOrVat ?? ""} onChange={(e) => setField("panOrVat", e.target.value)} placeholder="For corporate customers" />
+          </div>
+          <div className="col-span-2 space-y-1">
             <Label className="text-xs">Notes</Label>
-            <Textarea className="text-sm min-h-16" value={form.notes ?? ""} onChange={(e) => set("notes", e.target.value)} placeholder="Internal notes (optional)" />
+            <Textarea className="text-sm min-h-16" value={form.notes ?? ""} onChange={(e) => setField("notes", e.target.value)} placeholder="Internal notes (optional)" />
           </div>
         </div>
         <DialogFooter className="gap-2">
@@ -295,189 +383,162 @@ function CustomerFormDialogInner({
   );
 }
 
-interface CustomerDetail extends Customer {
-  motorcycles: (VehicleOwnership & { motorcycle: { brand: string; model: string; year: number; color: string; vin: string; id: string; status: string } })[];
-  sales: Sale[];
-  jobCards: JobCard[];
-}
-
 export function CustomerDetailsView({ params }: { params: Record<string, string> }) {
   const navigate = useNav((s) => s.navigate);
+  const qc = useQueryClient();
   const [editOpen, setEditOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
-  const { data, isLoading } = useQuery({
+  const {
+    data: customer,
+    isLoading,
+    isError,
+    error,
+  } = useQuery({
     queryKey: ["customer", params.id],
-    queryFn: () => api.get<{ customer: CustomerDetail }>(`/api/customer-details?id=${params.id}`),
+    queryFn: () => api.get<Customer>(`/api/customers/${params.id}`),
     enabled: !!params.id,
   });
 
-  const c = data?.customer;
-  const totalSpent = (c?.sales ?? [])
-    .filter((s) => s.status !== "CANCELLED")
-    .reduce((sum, s) => sum + s.grandTotal, 0);
-  const outstanding = (c?.sales ?? [])
-    .filter((s) => s.status !== "CANCELLED")
-    .reduce((sum, s) => sum + s.outstanding, 0);
+  const deleteCustomer = useMutation({
+    mutationFn: () => api.del<void>(`/api/customers/${params.id}`),
+    onSuccess: () => {
+      toast.success("Customer deleted");
+      setDeleteOpen(false);
+      qc.invalidateQueries({ queryKey: ["customers"] });
+      qc.removeQueries({ queryKey: ["customer", params.id] });
+      navigate("customers");
+    },
+    onError: (deleteError) =>
+      toast.error(
+        deleteError instanceof Error
+          ? deleteError.message
+          : "Failed to delete customer"
+      ),
+  });
 
   if (isLoading) {
     return <div className="p-6 text-sm text-muted-foreground">Loading customer...</div>;
   }
-  if (!c) {
-    return <EmptyState title="Customer not found" description="The requested customer does not exist." action={<Button size="sm" variant="outline" onClick={() => navigate("customers")}>Back to customers</Button>} />;
+  if (isError || !customer) {
+    return (
+      <EmptyState
+        title={isError ? "Could not load customer" : "Customer not found"}
+        description={
+          error instanceof Error
+            ? error.message
+            : "The requested customer does not exist."
+        }
+        action={
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => navigate("customers")}
+          >
+            Back to customers
+          </Button>
+        }
+      />
+    );
   }
 
   return (
     <div>
       <PageHeader
-        title={c.name}
-        description={`${c.type === "BUSINESS" ? "Business" : "Individual"} customer · Registered ${formatNepalDate(c.createdAt)}`}
+        title={customer.name}
+        description={`${humanize(customer.type)} customer · Registered ${formatNepalDate(customer.createdAt)}`}
         onBack={() => navigate("customers")}
         actions={
           <>
-            <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => setEditOpen(true)}>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 text-xs"
+              onClick={() => setEditOpen(true)}
+            >
               <Pencil className="h-3.5 w-3.5 mr-1.5" /> Edit
             </Button>
-            <Button size="sm" className="h-8 text-xs" onClick={() => navigate("pos")}>
-              <Receipt className="h-3.5 w-3.5 mr-1.5" /> New Sale
+            <Button
+              variant="destructive"
+              size="sm"
+              className="h-8 text-xs"
+              onClick={() => setDeleteOpen(true)}
+            >
+              <Trash2 className="h-3.5 w-3.5 mr-1.5" /> Delete
             </Button>
           </>
         }
       />
 
-      {/* Overview stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
-        <StatCard label="Total Purchases" value={formatNPR(totalSpent)} icon={Wallet} tone="brand" />
-        <StatCard label="Service Visits" value={c.jobCards.length} icon={Wrench} />
-        <StatCard label="Vehicles Owned" value={c.motorcycles.filter((o) => !o.endDate).length} icon={Bike} />
-        <StatCard
-          label="Outstanding Payments"
-          value={formatNPR(outstanding)}
-          icon={Phone}
-          tone={outstanding > 0 ? "danger" : "success"}
-        />
-      </div>
-
-      <Tabs defaultValue="overview" className="space-y-3">
-        <TabsList className="h-8">
-          <TabsTrigger value="overview" className="text-xs h-7">Overview</TabsTrigger>
-          <TabsTrigger value="vehicles" className="text-xs h-7">Vehicles ({c.motorcycles.length})</TabsTrigger>
-          <TabsTrigger value="sales" className="text-xs h-7">Sales ({c.sales.length})</TabsTrigger>
-          <TabsTrigger value="service" className="text-xs h-7">Service History ({c.jobCards.length})</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="overview">
-          <Card>
-            <CardHeader className="pb-2"><CardTitle className="text-sm">Contact Information</CardTitle></CardHeader>
-            <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-y-2 gap-x-6 text-xs">
-              <div><span className="text-muted-foreground">Phone:</span> <span className="font-mono">+977 {c.phone}</span></div>
-              <div><span className="text-muted-foreground">Email:</span> {c.email ?? "—"}</div>
-              <div><span className="text-muted-foreground">Address:</span> {c.address ?? "—"}</div>
-              <div>
-                <span className="text-muted-foreground">Location:</span>{" "}
-                {[c.municipality, c.district, c.province].filter(Boolean).join(", ") || "—"}
-                {c.ward ? ` (Ward ${c.ward})` : ""}
-              </div>
-              {c.notes && (
-                <div className="col-span-full mt-1 rounded bg-amber-50 border border-amber-200 p-2 text-slate-700">
-                  <span className="font-medium">Notes: </span>{c.notes}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent value="vehicles">
-          {c.motorcycles.length === 0 ? (
-            <EmptyState icon={Bike} title="No vehicles on record" description="Vehicles appear here after a motorcycle purchase or service visit." />
-          ) : (
-            <div className="grid sm:grid-cols-2 gap-3">
-              {c.motorcycles.map((o) => (
-                <Card key={o.id} className="cursor-pointer hover:border-slate-300" onClick={() => navigate("motorcycle-details", { id: o.motorcycle.id })}>
-                  <CardContent className="p-3 flex gap-3">
-                    <ImagePlaceholder kind="motorcycle" className="h-16 w-20 shrink-0" />
-                    <div className="min-w-0 text-xs">
-                      <p className="font-medium text-slate-800 truncate">{o.motorcycle.brand} {o.motorcycle.model} {o.motorcycle.year}</p>
-                      <p className="text-muted-foreground">{o.motorcycle.color} · {o.motorcycle.vin}</p>
-                      <p className="mt-1">
-                        <span className="text-muted-foreground">Reg:</span> {o.regNumber ?? "—"} ·{" "}
-                        <span className="text-muted-foreground">Since:</span> {formatDate(o.startDate)}
-                      </p>
-                      {o.endDate && <p className="text-red-600 text-[11px]">Ownership ended {formatDate(o.endDate)}</p>}
-                      <div className="mt-1"><StatusBadge value={o.motorcycle.status} /></div>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm">Customer information</CardTitle>
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+          <div>
+            <span className="text-muted-foreground">Phone: </span>
+            <span className="font-mono">{customer.phone}</span>
+          </div>
+          <div>
+            <span className="text-muted-foreground">Email: </span>
+            {customer.email || "—"}
+          </div>
+          <div>
+            <span className="text-muted-foreground">Type: </span>
+            {humanize(customer.type)}
+          </div>
+          <div>
+            <span className="text-muted-foreground">PAN / VAT: </span>
+            {customer.panOrVat || "—"}
+          </div>
+          <div className="sm:col-span-2">
+            <span className="text-muted-foreground">Address: </span>
+            {[
+              customer.address,
+              customer.wardNo ? `Ward ${customer.wardNo}` : null,
+              customer.city,
+              customer.district,
+              customer.province,
+            ]
+              .filter(Boolean)
+              .join(", ") || "—"}
+          </div>
+          <div>
+            <span className="text-muted-foreground">SMS consent: </span>
+            {customer.consentSms ? "Yes" : "No"}
+          </div>
+          <div>
+            <span className="text-muted-foreground">Email consent: </span>
+            {customer.consentEmail ? "Yes" : "No"}
+          </div>
+          <div>
+            <span className="text-muted-foreground">Acquisition source: </span>
+            {customer.acquisitionSource || "—"}
+          </div>
+          {customer.notes && (
+            <div className="rounded border bg-amber-50 p-2 text-slate-700 sm:col-span-2">
+              <span className="font-medium">Notes: </span>
+              {customer.notes}
             </div>
           )}
-        </TabsContent>
+        </CardContent>
+      </Card>
 
-        <TabsContent value="sales">
-          {c.sales.length === 0 ? (
-            <EmptyState icon={Receipt} title="No purchases yet" />
-          ) : (
-            <div className="max-h-96 overflow-y-auto rounded-md border bg-white">
-              <Table>
-                <TableHeader>
-                  <TableRow className="bg-slate-50/80">
-                    <TableHead className="text-xs">Invoice</TableHead>
-                    <TableHead className="text-xs">Date</TableHead>
-                    <TableHead className="text-xs">Items</TableHead>
-                    <TableHead className="text-xs text-right">Total</TableHead>
-                    <TableHead className="text-xs text-right">Paid</TableHead>
-                    <TableHead className="text-xs">Status</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {c.sales.map((s) => (
-                    <TableRow key={s.id} className="cursor-pointer" onClick={() => navigate("invoice-details", { id: s.id })}>
-                      <TableCell className="text-xs font-medium">{s.invoiceNo}</TableCell>
-                      <TableCell className="text-xs">{formatNepalDate(s.invoicedAt ?? s.createdAt)}</TableCell>
-                      <TableCell className="text-xs">{s.items.length} item(s)</TableCell>
-                      <TableCell className="text-xs text-right font-medium">{formatNPR(s.grandTotal)}</TableCell>
-                      <TableCell className="text-xs">{formatNPR(s.paidAmount)}</TableCell>
-                      <TableCell><StatusBadge value={s.status} /></TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-        </TabsContent>
-
-        <TabsContent value="service">
-          {c.jobCards.length === 0 ? (
-            <EmptyState icon={Wrench} title="No service history" description="Service visits will appear here after job cards are created." />
-          ) : (
-            <div className="max-h-96 overflow-y-auto rounded-md border bg-white">
-              <Table>
-                <TableHeader>
-                  <TableRow className="bg-slate-50/80">
-                    <TableHead className="text-xs">Job Card</TableHead>
-                    <TableHead className="text-xs">Date</TableHead>
-                    <TableHead className="text-xs">Service Type</TableHead>
-                    <TableHead className="text-xs">Status</TableHead>
-                    <TableHead className="text-xs text-right">Total</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {c.jobCards.map((j) => (
-                    <TableRow key={j.id} className="cursor-pointer" onClick={() => navigate("jobcard-details", { id: j.id })}>
-                      <TableCell className="text-xs font-medium">{j.number}</TableCell>
-                      <TableCell className="text-xs">{formatDate(j.date)}</TableCell>
-                      <TableCell className="text-xs">{humanize(j.serviceType)}</TableCell>
-                      <TableCell><StatusBadge value={j.status} /></TableCell>
-                      <TableCell className="text-xs text-right font-medium">{formatNPR(j.total)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-        </TabsContent>
-      </Tabs>
-
-      <CustomerFormDialog open={editOpen} customer={c} onOpenChange={setEditOpen} />
+      <CustomerFormDialog
+        open={editOpen}
+        customer={customer}
+        onOpenChange={setEditOpen}
+      />
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title={`Delete ${customer.name}?`}
+        description="This removes the customer from the active directory. Existing records are retained."
+        confirmLabel="Delete customer"
+        destructive
+        loading={deleteCustomer.isPending}
+        onConfirm={() => deleteCustomer.mutate()}
+      />
     </div>
   );
 }

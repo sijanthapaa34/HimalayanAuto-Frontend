@@ -5,7 +5,7 @@
  * Maps ViewKey -> component. Detail views receive route params.
  */
 import type { ViewKey } from "@/lib/types";
-import { DashboardView, ReportsView, NotificationsView, UsersView, SettingsView } from "@/components/admin";
+import { DashboardView, UsersView, SettingsView } from "@/components/admin";
 import { InventoryView, MotorcyclesView, ProductDetailsView, MotorcycleDetailsView, MovementsView, PurchasesView, PurchaseDetailsView, SuppliersView } from "@/components/inventory";
 import { JobCardsView, JobCardDetailsView } from "@/components/garage";
 import { POSView, SalesHistoryView, InvoiceDetailsView, PaymentsView } from "@/components/sales";
@@ -66,10 +66,6 @@ export function ViewRenderer() {
       return <CustomersView />;
     case "customer-details":
       return <CustomerDetailsView params={params} />;
-    case "reports":
-      return <ReportsView />;
-    case "notifications":
-      return <NotificationsView />;
     // Admin
     case "users":
       return <UsersView />;
