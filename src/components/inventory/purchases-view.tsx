@@ -9,6 +9,7 @@ import { api, qs } from "@/lib/api";
 import { useAuth, useNav } from "@/lib/store";
 import { formatNPR, formatDate } from "@/lib/format";
 import type { PurchaseOrderListRecord } from "@/lib/types";
+import type { Supplier } from "@/lib/types";
 import { pageItems, pageTotal, type PagedList } from "@/lib/pagination";
 import { DataTable } from "@/components/shared/data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -16,6 +17,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
 import { Button } from "@/components/ui/button";
 import { ShoppingCart, Clock, PackageCheck, Wallet } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PurchaseFormDialog } from "./purchase-form";
 
 interface PurchaseStatistics {
@@ -29,10 +31,17 @@ const PAGE_SIZE = 12;
 export function PurchasesView() {
   const navigate = useNav((s) => s.navigate);
   const user = useAuth((s) => s.user);
-  const canManage = user?.role === "ADMIN" || user?.role === "SERVICE";
+  const canManage = user?.role === "ADMIN";
   const [page, setPage] = useState(0);
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [supplierFilter, setSupplierFilter] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
+
+  const suppliersQuery = useQuery({
+    queryKey: ["suppliers"],
+    queryFn: () => api.get<PagedList<Supplier>>("/api/suppliers"),
+  });
 
   // Purchase order list
   const {
@@ -41,11 +50,13 @@ export function PurchasesView() {
     isError: listFailed,
     error: listError,
   } = useQuery({
-    queryKey: ["purchases", page, search],
+    queryKey: ["purchases", page, search, statusFilter, supplierFilter],
     queryFn: () =>
       api.get<PagedList<PurchaseOrderListRecord>>(
         `/api/purchase-orders${qs({
           search: search.trim(),
+          status: statusFilter || undefined,
+          supplierId: supplierFilter || undefined,
           page,
           size: PAGE_SIZE,
         })}`
@@ -60,7 +71,7 @@ export function PurchasesView() {
   } = useQuery({
     queryKey: ["purchases", "statistics"],
     queryFn: () =>
-      api.get<PurchaseStatistics>("/api/statistics/purchase"),
+      api.get<PurchaseStatistics>("/api/purchase-orders/statistics"),
   });
 
   const items = pageItems(data);
@@ -217,6 +228,41 @@ export function PurchasesView() {
         ]}
         rows={items}
         loading={isLoading}
+        toolbar={
+          <>
+            <Select value={statusFilter || "ALL"} onValueChange={(value) => {
+              setStatusFilter(value === "ALL" ? "" : value);
+              setPage(0);
+            }}>
+              <SelectTrigger className="h-8 w-40 text-xs">
+                <SelectValue placeholder="All statuses" />
+              </SelectTrigger>
+              <SelectContent>
+                {["ALL", "DRAFT", "SUBMITTED", "APPROVED", "ORDERED", "PARTIAL_RECEIVED", "RECEIVED", "CLOSED", "CANCELLED"].map((status) => (
+                  <SelectItem key={status} value={status} className="text-xs">
+                    {status === "ALL" ? "All statuses" : status.replaceAll("_", " ")}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={supplierFilter || "ALL"} onValueChange={(value) => {
+              setSupplierFilter(value === "ALL" ? "" : value);
+              setPage(0);
+            }}>
+              <SelectTrigger className="h-8 w-44 text-xs">
+                <SelectValue placeholder="All suppliers" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL" className="text-xs">All suppliers</SelectItem>
+                {pageItems(suppliersQuery.data).map((supplier) => (
+                  <SelectItem key={supplier.id} value={supplier.id} className="text-xs">
+                    {supplier.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </>
+        }
         searchable
         searchValue={search}
         onSearchChange={(value) => {

@@ -10,6 +10,7 @@ import { InventoryView, MotorcyclesView, ProductDetailsView, MotorcycleDetailsVi
 import { JobCardsView, JobCardDetailsView } from "@/components/garage";
 import { POSView, SalesHistoryView, InvoiceDetailsView, PaymentsView } from "@/components/sales";
 import { CustomersView, CustomerDetailsView } from "@/components/customers";
+import { CatalogView } from "@/components/catalog";
 import {
   WebsiteOverviewView,
   WebsiteMotorcyclesView,
@@ -33,6 +34,8 @@ export function ViewRenderer() {
     // Inventory
     case "inventory":
       return <InventoryView />;
+    case "catalog":
+      return <CatalogView />;
     case "motorcycles":
       return <MotorcyclesView />;
     case "product-details":

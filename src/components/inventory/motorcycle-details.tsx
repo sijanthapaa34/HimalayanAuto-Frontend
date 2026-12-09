@@ -67,8 +67,6 @@ interface TimelineEvent {
 }
 
 const MOTORCYCLE_STATUS_TRANSITIONS: Record<string, readonly string[]> = {
-  ORDERED: ["IN_TRANSIT"],
-  IN_TRANSIT: ["RECEIVED", "DAMAGED"],
   RECEIVED: ["INSPECTED", "DAMAGED"],
   INSPECTED: ["AVAILABLE", "DAMAGED"],
   AVAILABLE: ["DAMAGED", "DISCONTINUED", "WRITTEN_OFF"],

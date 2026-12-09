@@ -9,19 +9,14 @@ import { api } from "@/lib/api";
 import { useAuth, useNav } from "@/lib/store";
 import { formatNPR, formatDate } from "@/lib/format";
 import type {
-  Purchase,
-  PurchaseItem,
-  Product,
-  Motorcycle,
-  SupplierSummary,
   PurchaseOrderRecord,
+  PurchaseOrderStatus,
+  PaymentStatus,
 } from "@/lib/types";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -32,30 +27,54 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
   ShoppingCart,
   PackageCheck,
 } from "lucide-react";
 import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { PurchaseFormDialog } from "./purchase-form";
+import { ReceiveDialog as PurchaseReceiveDialog, RegisterBikeDialog } from "./purchase-action-dialogs";
 
-type PurchaseDetailItem = Omit<PurchaseItem, "product" | "motorcycle"> & {
-  product: Product | null;
-  motorcycle: Motorcycle | null;
-};
+interface PurchaseDetailItem {
+  id: string;
+  purchaseId: string;
+  productId: string | null;
+  isMotorcycle: boolean;
+  description: string;
+  itemSku: string | null;
+  quantity: number;
+  receivedQty: number;
+  registeredCount: number;
+  costPrice: number;
+  total: number;
+}
 
-type PurchaseDetail = Omit<Purchase, "supplier" | "items" | "payments"> & {
-  supplier: SupplierSummary | null;
-  items: PurchaseDetailItem[];
-  paidAmount: number;
+interface PurchaseDetail {
+  id: string;
+  number: string;
+  supplierId: string;
+  supplier: {
+    id: string;
+    name: string;
+    phone: string;
+    contactPerson?: string | null;
+    address?: string | null;
+    isActive: boolean;
+  } | null;
+  date: string;
+  status: PurchaseOrderStatus;
+  paymentStatus: PaymentStatus;
   subtotal: number;
   taxAmount: number;
-};
+  shippingCost: number;
+  total: number;
+  invoiceNumber: string | null;
+  notes: string | null;
+  paidAmount: number;
+  userName?: string | null;
+  createdAt: string;
+  items: PurchaseDetailItem[];
+}
 
 function toPurchaseDetail(order: PurchaseOrderRecord): PurchaseDetail {
   const invoiceMatch = order.notes?.match(/(?:^|\n)Supplier invoice: ([^\n]+)/);
@@ -76,22 +95,21 @@ function toPurchaseDetail(order: PurchaseOrderRecord): PurchaseDetail {
     paymentStatus: order.paymentStatus,
     subtotal: order.subtotal,
     taxAmount: order.taxAmount,
+    shippingCost: order.shippingCost,
     total: order.grandTotal,
-    invoiceNumber: invoiceMatch?.[1],
+    invoiceNumber: invoiceMatch?.[1] ?? null,
     notes: notes || null,
     items: order.items.map((item) => ({
       id: item.id,
       purchaseId: order.id,
-      productId: item.inventoryItemId,
-      product: null,
-      motorcycleId: item.isMotorcycle ? item.variantId : null,
-      motorcycle: null,
+      productId: item.inventoryItemId ?? null,
+      isMotorcycle: item.isMotorcycle === true || !!item.variantId,
       description: `${item.itemName ?? item.description}${item.itemSku ? ` · ${item.itemSku}` : ""}`,
+      itemSku: item.itemSku ?? null,
       quantity: item.qty,
       receivedQty: item.qtyReceived,
+      registeredCount: item.registeredCount ?? 0,
       costPrice: item.unitCost,
-      sellingPrice: 0,
-      discount: 0,
       total: item.lineTotal,
     })),
     paidAmount: order.paidAmount,
@@ -101,113 +119,12 @@ function toPurchaseDetail(order: PurchaseOrderRecord): PurchaseDetail {
   };
 }
 
-// ================= Receive dialog =================
-
 interface ReceiveTarget {
   itemId: string;
   label: string;
   remaining: number;
 }
 
-function ReceiveDialog({
-  open,
-  target,
-  purchaseNumber,
-  onOpenChange,
-  onReceived,
-}: {
-  open: boolean;
-  target: ReceiveTarget | null;
-  purchaseNumber: string;
-  onOpenChange: (open: boolean) => void;
-  onReceived: (received: Record<string, number>) => Promise<void>;
-}) {
-  const [qty, setQty] = useState(target ? String(target.remaining) : "");
-  const [saving, setSaving] = useState(false);
-
-  async function submit() {
-    if (!target) return;
-
-    const n = Math.trunc(Number(qty));
-
-    if (!isFinite(n) || n < 1) {
-      return toast.error("Enter a valid quantity");
-    }
-
-    if (n > target.remaining) {
-      return toast.error(`Only ${target.remaining} remaining to receive`);
-    }
-
-    setSaving(true);
-
-    try {
-      await onReceived({ [target.itemId]: n });
-      onOpenChange(false);
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to receive items");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle className="text-base">Receive Stock</DialogTitle>
-        </DialogHeader>
-
-        {target && (
-          <div className="space-y-3">
-            <div className="rounded-md border bg-slate-50 px-2.5 py-2 text-xs">
-              <p className="font-medium text-slate-800">{target.label}</p>
-              <p className="text-[11px] text-muted-foreground">
-                {purchaseNumber} · {target.remaining} remaining
-              </p>
-            </div>
-
-            <div className="space-y-1">
-              <Label className="text-xs">Receive quantity *</Label>
-              <Input
-                type="number"
-                min="1"
-                max={target.remaining}
-                className="h-8 text-sm"
-                value={qty}
-                onChange={(e) => setQty(e.target.value)}
-              />
-            </div>
-
-            <p className="text-[11px] text-muted-foreground">
-              The ordered cost price is applied to inventory when the stock is received.
-            </p>
-          </div>
-        )}
-
-        <DialogFooter className="gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-8 text-xs"
-            onClick={() => onOpenChange(false)}
-            disabled={saving}
-          >
-            Cancel
-          </Button>
-
-          <Button
-            size="sm"
-            className="h-8 text-xs"
-            onClick={submit}
-            disabled={saving}
-          >
-            {saving ? "Receiving..." : "Receive"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 // ================= Existing purchase view =================
 
@@ -224,6 +141,8 @@ export function PurchaseDetailsView({
 
   const [receiveTarget, setReceiveTarget] = useState<ReceiveTarget | null>(null);
   const [receiveOpen, setReceiveOpen] = useState(false);
+  const [registerTarget, setRegisterTarget] = useState<{ itemId: string; label: string; pending: number } | null>(null);
+  const [confirmAction, setConfirmAction] = useState<"approve" | "order" | "close" | null>(null);
   const [busy, setBusy] = useState(false);
 
   const { data, isLoading } = useQuery({
@@ -236,6 +155,18 @@ export function PurchaseDetailsView({
       ),
     enabled: !isNew && !!params.id,
   });
+
+  if (isNew) {
+    return (
+      <PurchaseFormDialog
+        open
+        onOpenChange={(open) => {
+          if (!open) navigate("purchases");
+        }}
+        onCreated={(id) => navigate("purchase-details", { id })}
+      />
+    );
+  }
 
   const purchase = data;
 
@@ -252,7 +183,7 @@ export function PurchaseDetailsView({
     ["ORDERED", "PARTIAL_RECEIVED"].includes(purchase.status) &&
     !allReceived &&
     !["CLOSED", "CANCELLED"].includes(purchase.status);
-  const canManage = user?.role === "ADMIN" || user?.role === "SERVICE";
+  const canManage = user?.role === "ADMIN";
 
   const paidTotal = purchase?.paidAmount ?? 0;
   const due = purchase ? Math.max(0, purchase.total - paidTotal) : 0;
@@ -301,17 +232,12 @@ export function PurchaseDetailsView({
 
       return toPurchaseDetail(order);
     } finally {
-      qc.invalidateQueries({ queryKey: ["purchase", params.id] });
-      qc.invalidateQueries({ queryKey: ["purchases"] });
-      qc.invalidateQueries({ queryKey: ["inventory"] });
-      qc.invalidateQueries({ queryKey: ["products"] });
-      qc.invalidateQueries({ queryKey: ["movements"] });
+      await qc.refetchQueries({ queryKey: ["purchase", params.id], exact: true });
+      await qc.invalidateQueries({ queryKey: ["purchases"] });
+      await qc.invalidateQueries({ queryKey: ["inventory"] });
+      await qc.invalidateQueries({ queryKey: ["products"] });
+      await qc.invalidateQueries({ queryKey: ["movements"] });
     }
-  }
-
-  async function receiveItems(received: Record<string, number>) {
-    await patchAction({ action: "receive", received });
-    toast.success("Stock updated");
   }
 
   async function receiveAll() {
@@ -413,7 +339,7 @@ export function PurchaseDetailsView({
               <Button
                 size="sm"
                 className="h-8 text-xs"
-                onClick={() => void changePurchaseStatus("approve", "Purchase order approved")}
+                onClick={() => setConfirmAction("approve")}
                 disabled={busy}
               >
                 Approve
@@ -424,10 +350,10 @@ export function PurchaseDetailsView({
               <Button
                 size="sm"
                 className="h-8 text-xs"
-                onClick={() => void changePurchaseStatus("order", "Purchase order placed")}
+                onClick={() => setConfirmAction("order")}
                 disabled={busy}
               >
-                Place Order
+                Mark as Ordered
               </Button>
             )}
 
@@ -444,12 +370,12 @@ export function PurchaseDetailsView({
               </Button>
             )}
 
-            {canManage && purchase.status === "RECEIVED" && (
+            {canManage && ["RECEIVED", "PARTIAL_RECEIVED"].includes(purchase.status) && (
               <Button
                 variant="outline"
                 size="sm"
                 className="h-8 text-xs"
-                onClick={markCompleted}
+                onClick={() => setConfirmAction("close")}
                 disabled={busy}
               >
                 <PackageCheck className="h-3.5 w-3.5 mr-1.5" />
@@ -518,6 +444,13 @@ export function PurchaseDetailsView({
 </div>
 
 <div>
+  <p className="text-[11px] text-muted-foreground">Shipping</p>
+  <p className="font-medium">
+    {formatNPR(purchase.shippingCost)}
+  </p>
+</div>
+
+<div>
   <p className="text-[11px] text-muted-foreground">Grand Total</p>
   <p className="font-semibold">
     {formatNPR(purchase.total)}
@@ -546,6 +479,11 @@ export function PurchaseDetailsView({
             <div>
               <p className="text-[11px] text-muted-foreground">Payment</p>
               <StatusBadge value={purchase.paymentStatus} />
+            </div>
+            <div className="col-span-2 border-t pt-2">
+              <Button variant="outline" size="sm" className="h-7 text-xs" disabled>
+                Record payment — coming soon
+              </Button>
             </div>
           </CardContent>
         </Card>
@@ -576,6 +514,8 @@ export function PurchaseDetailsView({
               <TableHead className="text-xs">Item</TableHead>
               <TableHead className="text-xs text-center">Ordered</TableHead>
               <TableHead className="text-xs text-center">Received</TableHead>
+              <TableHead className="text-xs text-center">Registered</TableHead>
+              <TableHead className="text-xs text-center">Pending</TableHead>
               <TableHead className="text-xs text-right">Unit Cost</TableHead>
               <TableHead className="text-xs text-right">Line Total</TableHead>
               <TableHead className="text-xs text-right" />
@@ -586,15 +526,8 @@ export function PurchaseDetailsView({
             {purchase.items.map((item) => {
               const rem = remaining(item);
 
-              const label =
-                item.product?.name ??
-                (item.motorcycle
-                  ? `${item.motorcycle.brandName} ${item.motorcycle.modelName} ${item.motorcycle.year}`
-                  : item.description ?? "Item");
-
-              const sub =
-                item.product?.sku ??
-                (item.motorcycle ? `VIN ${item.motorcycle.vin}` : "");
+              const label = item.description || "Item";
+              const sub = item.itemSku;
 
               return (
                 <TableRow key={item.id}>
@@ -631,6 +564,14 @@ export function PurchaseDetailsView({
                     )}
                   </TableCell>
 
+                  <TableCell className="text-center text-xs tabular-nums">
+                    {item.isMotorcycle ? item.registeredCount : "—"}
+                  </TableCell>
+
+                  <TableCell className="text-center text-xs tabular-nums">
+                    {item.isMotorcycle ? Math.max(0, item.receivedQty - item.registeredCount) : "—"}
+                  </TableCell>
+
                   <TableCell className="text-right text-xs">
                     {formatNPR(item.costPrice)}
                   </TableCell>
@@ -640,8 +581,8 @@ export function PurchaseDetailsView({
                   </TableCell>
 
                   <TableCell className="text-right">
-                    {rem > 0 &&
-                      !["CANCELLED", "CLOSED"].includes(purchase.status) && (
+                    {canManage && rem > 0 &&
+                      ["ORDERED", "PARTIAL_RECEIVED"].includes(purchase.status) && (
                         <Button
                           variant="outline"
                           size="sm"
@@ -659,13 +600,30 @@ export function PurchaseDetailsView({
                           Receive
                         </Button>
                       )}
+                    {canManage &&
+                      item.isMotorcycle &&
+                      item.receivedQty > item.registeredCount &&
+                      ["ORDERED", "PARTIAL_RECEIVED", "RECEIVED"].includes(purchase.status) && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 text-xs ml-1"
+                          onClick={() => setRegisterTarget({
+                            itemId: item.id,
+                            label,
+                            pending: item.receivedQty - item.registeredCount,
+                          })}
+                        >
+                          Register bike
+                        </Button>
+                      )}
                   </TableCell>
                 </TableRow>
               );
             })}
 
             <TableRow className="bg-slate-50/80">
-              <TableCell colSpan={4} className="text-xs text-right">
+              <TableCell colSpan={7} className="text-xs text-right">
                 Subtotal
               </TableCell>
               <TableCell className="text-right text-xs font-medium">
@@ -675,7 +633,7 @@ export function PurchaseDetailsView({
             </TableRow>
 
             <TableRow className="bg-slate-50/80">
-              <TableCell colSpan={4} className="text-xs text-right">
+              <TableCell colSpan={7} className="text-xs text-right">
                 Tax
               </TableCell>
               <TableCell className="text-right text-xs font-medium">
@@ -685,7 +643,7 @@ export function PurchaseDetailsView({
             </TableRow>
 
             <TableRow className="bg-slate-50/80">
-              <TableCell colSpan={4} className="text-xs font-semibold text-right">
+              <TableCell colSpan={7} className="text-xs font-semibold text-right">
                 Grand Total
               </TableCell>
               <TableCell className="text-right text-sm font-semibold">
@@ -698,14 +656,75 @@ export function PurchaseDetailsView({
       </div>
 
       {receiveOpen && receiveTarget && (
-        <ReceiveDialog
+        <PurchaseReceiveDialog
           open
-          target={receiveTarget}
-          purchaseNumber={purchase.number}
+          purchaseId={params.id}
+          poItemId={receiveTarget.itemId}
+          label={receiveTarget.label}
+          remaining={receiveTarget.remaining}
           onOpenChange={setReceiveOpen}
-          onReceived={receiveItems}
+          onReceived={async () => {
+            await qc.refetchQueries({ queryKey: ["purchase", params.id], exact: true });
+            await qc.invalidateQueries({ queryKey: ["purchases"] });
+            await qc.invalidateQueries({ queryKey: ["inventory"] });
+            await qc.invalidateQueries({ queryKey: ["movements"] });
+          }}
         />
       )}
+
+      {registerTarget && (
+        <RegisterBikeDialog
+          open
+          purchaseId={params.id}
+          poItemId={registerTarget.itemId}
+          label={registerTarget.label}
+          pending={registerTarget.pending}
+          onOpenChange={(open) => {
+            if (!open) setRegisterTarget(null);
+          }}
+          onRegistered={async () => {
+            await qc.refetchQueries({ queryKey: ["purchase", params.id], exact: true });
+            await qc.invalidateQueries({ queryKey: ["purchases"] });
+            await qc.invalidateQueries({ queryKey: ["motorcycles"] });
+          }}
+        />
+      )}
+
+      <ConfirmDialog
+        open={confirmAction !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmAction(null);
+        }}
+        title={
+          confirmAction === "approve"
+            ? "Approve this purchase order?"
+            : confirmAction === "order"
+              ? "Mark this purchase order as ordered?"
+              : "Close this purchase order?"
+        }
+        description={
+          confirmAction === "close" && purchase.status === "PARTIAL_RECEIVED"
+            ? "Closing a partial PO means the remaining units will not arrive."
+            : undefined
+        }
+        confirmLabel={
+          confirmAction === "approve"
+            ? "Approve"
+            : confirmAction === "order"
+              ? "Mark as Ordered"
+              : "Close Order"
+        }
+        destructive={confirmAction === "close"}
+        loading={busy}
+        onConfirm={() => {
+          if (!confirmAction) return;
+          setConfirmAction(null);
+          if (confirmAction === "approve") void changePurchaseStatus("approve", "Purchase order approved");
+          if (confirmAction === "order") void changePurchaseStatus("order", "Purchase order marked as ordered");
+          if (confirmAction === "close") void markCompleted();
+        }}
+      />
+
     </div>
   );
 }

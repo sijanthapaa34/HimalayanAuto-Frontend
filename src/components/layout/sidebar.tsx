@@ -22,10 +22,12 @@ import {
   FileText,
   MessageSquare,
   MonitorPlay,
+  Library,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth, useNav } from "@/lib/store";
 import type { ViewKey } from "@/lib/types";
+import type { Role } from "@/lib/types";
 import type { LucideIcon } from "lucide-react";
 // Users icon is used for the Customers nav item via NAV_SECTIONS below
 
@@ -34,6 +36,7 @@ export interface NavItem {
   label: string;
   icon: LucideIcon;
   view: ViewKey;
+  roles?: Role[];
 }
 
 const NAV_SECTIONS: { heading: string; items: NavItem[] }[] = [
@@ -47,6 +50,7 @@ const NAV_SECTIONS: { heading: string; items: NavItem[] }[] = [
     heading: "Inventory",
     items: [
       { key: "motorcycles", label: "Motorcycles", icon: Bike, view: "motorcycles" },
+      { key: "catalog", label: "Catalog", icon: Library, view: "catalog", roles: ["ADMIN"] },
       { key: "inventory", label: "Parts & Accessories", icon: Package, view: "inventory" },
       { key: "movements", label: "Stock Movements", icon: History, view: "movements" },
       { key: "purchases", label: "Purchases", icon: Truck, view: "purchases" },
@@ -129,7 +133,9 @@ export function Sidebar({
       {/* Nav */}
       <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-4" aria-label="Main navigation">
         {NAV_SECTIONS.map((section) => {
-          const items = section.items;
+          const items = section.items.filter(
+            (item) => !item.roles || item.roles.includes(user.role),
+          );
           return (
             <div key={section.heading}>
               {!collapsed && (

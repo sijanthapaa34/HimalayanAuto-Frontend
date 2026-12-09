@@ -131,7 +131,7 @@ export interface Motorcycle {
   costPrice: number;
   sellingPrice: number;
   discount: number;
-  status: string;
+  status: MotorcycleStatus;
   isPricePublished?: boolean;
   customerId?: string | null;
   events?: {
@@ -315,6 +315,16 @@ export interface InventoryItemResponse {
   updatedAt: string;
   compatibilities: InventoryCompatibilityResponse[] | null;
 }
+export type PurchaseOrderStatus =
+  | "DRAFT"
+  | "SUBMITTED"
+  | "APPROVED"
+  | "ORDERED"
+  | "PARTIAL_RECEIVED"
+  | "RECEIVED"
+  | "CLOSED"
+  | "CANCELLED";
+
 export interface PurchaseOrderListRecord {
   id: string;
   poNo: string;
@@ -324,7 +334,7 @@ export interface PurchaseOrderListRecord {
   itemCount: number;
   grandTotal: number;
   paymentStatus: PaymentStatus;
-  status: string;
+  status: PurchaseOrderStatus;
 }
 
 export interface PurchaseOrderItemRecord {
@@ -337,6 +347,7 @@ export interface PurchaseOrderItemRecord {
   description: string;
   qty: number;
   qtyReceived: number;
+  registeredCount: number;
   unitCost: number;
   lineTotal: number;
   supplierPartNo?: string | null;
@@ -352,7 +363,7 @@ export interface PurchaseOrderRecord {
   approvedBy?: string | null;
   poDate: string;
   expectedDelivery?: string | null;
-  status: string;
+  status: PurchaseOrderStatus;
   subtotal: number;
   taxAmount: number;
   shippingCost: number;
@@ -365,6 +376,23 @@ export interface PurchaseOrderRecord {
   notes?: string | null;
   items: PurchaseOrderItemRecord[];
   createdAt: string;
+}
+
+export interface CreatePurchaseOrderItemRequest {
+  inventoryItemId?: string | null;
+  motorcycleVariantId?: string | null;
+  qty: number;
+  unitCost: number;
+  supplierPartNo?: string | null;
+}
+
+export interface CreatePurchaseOrderRequest {
+  supplierId: string;
+  invoiceNo?: string | null;
+  expectedDelivery?: string | null;
+  shippingCost?: number;
+  notes?: string | null;
+  items: CreatePurchaseOrderItemRequest[];
 }
 
 export type StockMovementType =
@@ -520,6 +548,8 @@ export type SaleStatus = (typeof SALE_STATUSES)[number];
 export const PAYMENT_STATUSES = [
   "UNPAID",
   "PENDING",
+  "PARTIAL",
+  "PAID",
   "CLEARED",
   "BOUNCED",
   "REFUNDED",
@@ -660,6 +690,9 @@ export interface WebsiteInquiry {
 
 /** Motorcycle + website listing fields (same record as inventory — no duplicates) */
 export interface WebsiteMotorcycle extends Motorcycle {
+  brand?: string;
+  model?: string;
+  variant?: string;
   websiteStatus: string; // PUBLISHED, UNPUBLISHED
   websiteFeatured: boolean;
   websiteDescription?: string | null;
@@ -744,15 +777,14 @@ export type ViewKey =
   | "website-homepage"
   | "website-content"
   | "website-inquiries"
-  | "website-preview";
+  | "website-preview"
+  | "catalog";
 
 export interface NavState {
   view: ViewKey;
   params: Record<string, string>;
 }
 export const MOTORCYCLE_STATUSES = [
-  "ORDERED",
-  "IN_TRANSIT",
   "RECEIVED",
   "INSPECTED",
   "AVAILABLE",
@@ -765,6 +797,8 @@ export const MOTORCYCLE_STATUSES = [
   "DISCONTINUED",
   "WRITTEN_OFF",
 ] as const;
+
+export type MotorcycleStatus = (typeof MOTORCYCLE_STATUSES)[number];
 
 export const JOB_STATUSES = [
   "CREATED",
@@ -816,3 +850,51 @@ export const PAYMENT_METHODS = [
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
 export const SALES_VAT_RATE = 0.13;
+
+
+// ===== Catalog =====
+export interface Brand {
+  id: string;
+  name: string;
+  slug: string;
+  logoUrl?: string | null;
+  description?: string | null;
+  displayOrder?: number | null;
+  isActive?: boolean;
+}
+
+export interface CatalogModel {
+  id: string;
+  brandId: string;
+  brandName: string;
+  name: string;
+  slug: string;
+  modelYear: number;
+  displacement: number;
+  category: string;
+  warranty?: string | null;
+  isActive: boolean;
+  isPublished: boolean;
+}
+
+export interface CatalogSpec {
+  id?: string;
+  key: string;
+  value: string;
+  unit?: string | null;
+  group?: string | null;
+  displayOrder?: number | null;
+}
+
+export interface CatalogVariant {
+  id: string;
+  modelId: string;
+  modelName: string;
+  name: string;
+  color: string;
+  colorHex?: string | null;
+  priceNpr: number;
+  isPublished: boolean;
+  displayOrder?: number | null;
+  specifications: CatalogSpec[];
+}
