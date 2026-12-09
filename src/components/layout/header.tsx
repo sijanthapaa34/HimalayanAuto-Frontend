@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -13,14 +12,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Bell, LogOut, Menu, Search, User, Bike, Wrench, Package, ClipboardList, Receipt, Users } from "lucide-react";
+import { LogOut, Menu, Search, User, Bike, Package, ClipboardList, Receipt, Users } from "lucide-react";
 import { useAuth, useNav } from "@/lib/store";
 import { api, qs } from "@/lib/api";
 import { authApi } from "@/lib/api/auth";
-import { timeAgo } from "@/lib/format";
-import type { AppNotification } from "@/lib/types";
-import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
 function roleLabel(role: string) {
@@ -36,15 +31,7 @@ export function Header({ onMobileMenu }: { onMobileMenu: () => void }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<{ type: string; id: string; title: string; subtitle: string }[]>([]);
-  const [notifOpen, setNotifOpen] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
-
-  const notifQuery = useQuery({
-    queryKey: ["notifications"],
-    queryFn: () => api.get<{ items: AppNotification[]; unread: number }>("/api/notifications"),
-    enabled: !!user,
-    refetchInterval: 60_000,
-  });
 
   useEffect(() => {
     if (query.trim().length < 2) {
@@ -72,8 +59,6 @@ export function Header({ onMobileMenu }: { onMobileMenu: () => void }) {
       toast.error("You were signed out locally, but the backend could not confirm logout.");
     }
   }
-
-  const unread = notifQuery.data?.unread ?? 0;
 
   function goResult(r: { type: string; id: string }) {
     setSearchOpen(false);
@@ -146,66 +131,6 @@ export function Header({ onMobileMenu }: { onMobileMenu: () => void }) {
       </div>
 
       <div className="ml-auto flex items-center gap-1.5">
-        {/* Notifications */}
-        <Popover open={notifOpen} onOpenChange={setNotifOpen}>
-          <PopoverTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-8 w-8 relative" aria-label="Notifications">
-              <Bell className="h-4 w-4" />
-              {unread > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 bg-red-600 text-white text-[9px] rounded-full min-w-[15px] h-[15px] flex items-center justify-center px-1 font-semibold">
-                  {unread > 9 ? "9+" : unread}
-                </span>
-              )}
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="end" className="w-80 p-0">
-            <div className="flex items-center justify-between px-3 py-2 border-b">
-              <p className="text-xs font-semibold">Notifications</p>
-              <button
-                className="text-[10px] text-orange-600 hover:underline"
-                onClick={async () => {
-                  await api.patch("/api/notifications", { markAll: true });
-                  notifQuery.refetch();
-                }}
-              >
-                Mark all read
-              </button>
-            </div>
-            <div className="max-h-72 overflow-y-auto">
-              {(notifQuery.data?.items ?? []).length === 0 ? (
-                <p className="text-xs text-muted-foreground text-center py-6">No notifications</p>
-              ) : (
-                (notifQuery.data?.items ?? []).slice(0, 15).map((n) => (
-                  <div
-                    key={n.id}
-                    className={cn("px-3 py-2 border-b last:border-0", !n.read && "bg-orange-50/60")}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="text-xs font-medium text-slate-800 leading-snug">{n.title}</p>
-                      {!n.read && <span className="h-1.5 w-1.5 rounded-full bg-orange-600 mt-1 shrink-0" />}
-                    </div>
-                    <p className="text-[11px] text-muted-foreground mt-0.5 leading-snug">{n.message}</p>
-                    <p className="text-[10px] text-slate-400 mt-1">{timeAgo(n.createdAt)}</p>
-                  </div>
-                ))
-              )}
-            </div>
-            <div className="border-t p-1.5">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="w-full h-7 text-xs"
-                onClick={() => {
-                  setNotifOpen(false);
-                  navigate("notifications");
-                }}
-              >
-                View all notifications
-              </Button>
-            </div>
-          </PopoverContent>
-        </Popover>
-
         {/* Profile */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

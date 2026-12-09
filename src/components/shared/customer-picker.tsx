@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Popover,
   PopoverContent,
@@ -9,8 +10,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { api } from "@/lib/api";
-import type { Customer } from "@/lib/types";
+import { api, qs } from "@/lib/api";
+import { pageItems, type PagedList } from "@/lib/pagination";
+import type { CreateCustomerRequest, Customer } from "@/lib/types";
 import {
   Search,
   UserPlus,
@@ -38,45 +40,34 @@ export function CustomerPicker({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Customer[]>([]);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [newName, setNewName] = useState("");
   const [newPhone, setNewPhone] = useState("");
+  const qc = useQueryClient();
 
-  type CustomerSearchResponse = {
-  content?: Customer[];
-  items?: Customer[];
-  data?: {
-    content?: Customer[];
-    items?: Customer[];
-  };
-};
+  async function search(q: string) {
+    setQuery(q);
+    setSearchError(null);
+    setLoading(true);
 
-async function search(q: string) {
-  setQuery(q);
-  setLoading(true);
-
-  try {
-    const res = await api.get<CustomerSearchResponse>(
-      `/api/customers?search=${encodeURIComponent(q)}&size=8`
-    );
-
-    const customers =
-      res.data?.content ??
-      res.content ??
-      res.data?.items ??
-      res.items ??
-      [];
-
-    setResults(Array.isArray(customers) ? customers : []);
-  } catch (error) {
-    console.error("Customer search failed:", error);
-    setResults([]);
-  } finally {
-    setLoading(false);
+    try {
+      const res = await api.get<PagedList<Customer>>(
+        `/api/customers${qs({ search: q, page: 0, size: 8 })}`
+      );
+      setResults(pageItems(res));
+    } catch (error) {
+      console.error("Customer search failed:", error);
+      setSearchError(
+        error instanceof Error ? error.message : "Could not search customers"
+      );
+      setResults([]);
+    } finally {
+      setLoading(false);
+    }
   }
-}
 
   async function quickCreate() {
     if (!newName.trim() || !newPhone.trim()) {
@@ -87,21 +78,20 @@ async function search(q: string) {
     setCreating(true);
 
     try {
-      const res = await api.post<{ customer: Customer }>(
-        "/api/customers",
-        {
-          name: newName.trim(),
-          phone: newPhone.trim(),
-        }
-      );
+      const request: CreateCustomerRequest = {
+        name: newName.trim(),
+        phone: newPhone.trim(),
+      };
+      const customer = await api.post<Customer>("/api/customers", request);
 
-      onChange(res.customer);
+      onChange(customer);
       setOpen(false);
       setShowCreate(false);
       setNewName("");
       setNewPhone("");
+      qc.invalidateQueries({ queryKey: ["customers"] });
 
-      toast.success(`Customer "${res.customer.name}" created`);
+      toast.success(`Customer "${customer.name}" created`);
     } catch (e) {
       toast.error(
         e instanceof Error
@@ -238,7 +228,11 @@ async function search(q: string) {
                     </button>
                   )}
 
-                  {results.length === 0 ? (
+                  {searchError ? (
+                    <p role="alert" className="text-xs text-red-600 text-center py-4">
+                      {searchError}
+                    </p>
+                  ) : results.length === 0 ? (
                     <p className="text-xs text-muted-foreground text-center py-4">
                       No customers found
                     </p>
