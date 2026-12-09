@@ -61,7 +61,7 @@ export const catalogApi = {
     api.post<CatalogVariant>("/api/catalog/variants", v),
   brandOptions: () => api.get<Record<string, string>>("/api/catalog/brands/options"),
   modelOptions: (brandSlug: string) =>
-    api.get<Record<string, string>>(`/api/catalog/models/by-brand/${brandSlug}`),
+    api.get<Record<string, string>>(`/api/catalog/models/by-brand/${encodeURIComponent(brandSlug)}`),
   modelBySlug: (slug: string) =>
     api.get<CatalogModel>(`/api/catalog/models/${slug}`),
 };

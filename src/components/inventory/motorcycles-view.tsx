@@ -5,6 +5,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, qs } from "@/lib/api";
+import { catalogApi } from "@/lib/api/catalog";
 import { useAuth, useNav } from "@/lib/store";
 import { formatNPR, humanize } from "@/lib/format";
 import type { Motorcycle } from "@/lib/types";
@@ -82,8 +83,8 @@ export function MotorcyclesView() {
   });
 
   const brandsQ = useQuery({
-    queryKey: ["motorcycle-brand-slugs"],
-    queryFn: () => api.get<Record<string, string>>("/api/motorcycles/brands"),
+    queryKey: ["catalog", "brand-options"],
+    queryFn: catalogApi.brandOptions,
   });
 
   const items = pageItems(data);

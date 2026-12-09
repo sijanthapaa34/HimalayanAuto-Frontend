@@ -5,6 +5,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { catalogApi } from "@/lib/api/catalog";
 import { todayISO } from "@/lib/format";
 import type { Motorcycle, Supplier } from "@/lib/types";
 import {
@@ -180,13 +181,13 @@ const suppliersQ = useQuery({
 });
 
   const brandSlugsQ = useQuery({
-    queryKey: ["motorcycle-brand-slugs"],
-    queryFn: () => api.get<Record<string, string>>("/api/motorcycles/brands"),
+    queryKey: ["catalog", "brand-options"],
+    queryFn: catalogApi.brandOptions,
     enabled: open && !motorcycle,
   });
   const modelSlugsQ = useQuery({
-    queryKey: ["motorcycle-model-slugs", form.brandSlug],
-    queryFn: () => api.get<Record<string, string>>(`/api/motorcycles/brands/${encodeURIComponent(form.brandSlug)}/models`),
+    queryKey: ["catalog", "model-options", form.brandSlug],
+    queryFn: () => catalogApi.modelOptions(form.brandSlug),
     enabled: open && !motorcycle && !!form.brandSlug && !form.brandIsNew,
   });
   const variantSlugsQ = useQuery({
@@ -516,8 +517,8 @@ const suppliersQ = useQuery({
         const res = await api.post<Motorcycle>("/api/motorcycles", payload);
         toast.success("Motorcycle added to inventory");
         qc.invalidateQueries({ queryKey: ["motorcycles"] });
-        qc.invalidateQueries({ queryKey: ["motorcycle-brand-slugs"] });
-        qc.invalidateQueries({ queryKey: ["motorcycle-model-slugs"] });
+        qc.invalidateQueries({ queryKey: ["catalog", "brand-options"] });
+        qc.invalidateQueries({ queryKey: ["catalog", "model-options"] });
         qc.invalidateQueries({ queryKey: ["motorcycle-variant-slugs"] });
         qc.invalidateQueries({ queryKey: ["website-motorcycles"] });
         qc.invalidateQueries({ queryKey: ["website-overview"] });
