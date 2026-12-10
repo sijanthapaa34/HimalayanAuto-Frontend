@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,7 +26,7 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { catalogApi, errMsg } from "@/lib/api/catalog";
 import { useAuth } from "@/lib/store";
 import { formatNPR } from "@/lib/format";
-import type { CatalogSpec } from "@/lib/types";
+import type { CatalogSpec, CatalogVariant } from "@/lib/types";
 import { SpecEditor, cleanSpecs, findDuplicateKey } from "./spec-editor";
 import { toast } from "sonner";
 
@@ -35,6 +35,7 @@ const EMPTY_FORM = {
   color: "",
   colorHex: "#111111",
   priceNpr: "",
+  sellingPrice: "",
   displayOrder: "",
   isPublished: false,
 };
@@ -50,6 +51,7 @@ export function VariantsTab() {
   const [modelId, setModelId] = useState("");
   const [modelOptions, setModelOptions] = useState<[string, string][]>([]);
   const [open, setOpen] = useState(false);
+  const [editingVariant, setEditingVariant] = useState<CatalogVariant | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [specs, setSpecs] = useState<CatalogSpec[]>([]);
 
@@ -102,8 +104,13 @@ export function VariantsTab() {
   }
 
   function closeDialog() {
-    if (createMutation.isPending) return;
+    if (createMutation.isPending || updateMutation.isPending) return;
+    resetDialog();
+  }
+
+  function resetDialog() {
     setOpen(false);
+    setEditingVariant(null);
     setForm(EMPTY_FORM);
     setSpecs([]);
   }
@@ -116,6 +123,7 @@ export function VariantsTab() {
         color: form.color.trim(),
         colorHex: form.colorHex || undefined,
         priceNpr: Number(form.priceNpr),
+        sellingPrice: form.sellingPrice ? Number(form.sellingPrice) : undefined,
         isPublished: form.isPublished,
         displayOrder: form.displayOrder ? Number(form.displayOrder) : undefined,
         specifications: cleanSpecs(specs),
@@ -125,23 +133,62 @@ export function VariantsTab() {
       await queryClient.invalidateQueries({
         queryKey: ["catalog", "variants", modelSlug],
       });
-      closeDialog();
+      resetDialog();
+    },
+    onError: (error) => toast.error(errMsg(error)),
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: () => {
+      if (!editingVariant) throw new Error("Select a variant to update");
+      return catalogApi.updateVariant(editingVariant.id, {
+        name: form.name.trim(),
+        color: form.color.trim(),
+        colorHex: form.colorHex || undefined,
+        priceNpr: Number(form.priceNpr),
+        sellingPrice: form.sellingPrice ? Number(form.sellingPrice) : undefined,
+        isPublished: form.isPublished,
+        displayOrder: form.displayOrder ? Number(form.displayOrder) : undefined,
+      });
+    },
+    onSuccess: async () => {
+      toast.success("Variant updated");
+      await queryClient.invalidateQueries({
+        queryKey: ["catalog", "variants", modelSlug],
+      });
+      resetDialog();
     },
     onError: (error) => toast.error(errMsg(error)),
   });
 
   function openCreate() {
+    setEditingVariant(null);
     setForm(EMPTY_FORM);
     setSpecs([]);
     setOpen(true);
   }
 
-  function create() {
+  function openEdit(variant: CatalogVariant) {
+    setEditingVariant(variant);
+    setForm({
+      name: variant.name,
+      color: variant.color,
+      colorHex: variant.colorHex ?? "",
+      priceNpr: String(variant.priceNpr),
+      sellingPrice: variant.sellingPrice == null ? "" : String(variant.sellingPrice),
+      displayOrder: variant.displayOrder == null ? "" : String(variant.displayOrder),
+      isPublished: variant.isPublished,
+    });
+    setSpecs([]);
+    setOpen(true);
+  }
+
+  function save() {
     if (!canManage) {
       toast.error("Only administrators can manage catalog variants");
       return;
     }
-    if (!modelId) {
+    if (!editingVariant && !modelId) {
       toast.error("Select a brand and model first");
       return;
     }
@@ -154,17 +201,32 @@ export function VariantsTab() {
       toast.error("Enter a positive variant price");
       return;
     }
+    if (
+      form.sellingPrice &&
+      (!Number.isFinite(Number(form.sellingPrice)) || Number(form.sellingPrice) <= 0)
+    ) {
+      toast.error("Enter a positive selling price");
+      return;
+    }
     if (form.displayOrder && !Number.isInteger(Number(form.displayOrder))) {
       toast.error("Display order must be a whole number");
       return;
     }
-    const duplicate = findDuplicateKey(specs);
-    if (duplicate) {
-      toast.error(`Duplicate specification key: ${duplicate}`);
-      return;
+    if (!editingVariant) {
+      const duplicate = findDuplicateKey(specs);
+      if (duplicate) {
+        toast.error(`Duplicate specification key: ${duplicate}`);
+        return;
+      }
     }
-    createMutation.mutate();
+    if (editingVariant) {
+      updateMutation.mutate();
+    } else {
+      createMutation.mutate();
+    }
   }
+
+  const isSaving = createMutation.isPending || updateMutation.isPending;
 
   return (
     <div className="space-y-2">
@@ -208,13 +270,35 @@ export function VariantsTab() {
               </span>
             ),
           },
-          { key: "priceNpr", header: "Price (NPR)", className: "text-right", render: (variant) => <span className="text-xs font-medium tabular-nums">{formatNPR(variant.priceNpr)}</span> },
+          { key: "priceNpr", header: "List price", className: "text-right", render: (variant) => <span className="text-xs font-medium tabular-nums">{formatNPR(variant.priceNpr)}</span> },
+          { key: "sellingPrice", header: "Selling price", className: "text-right", render: (variant) => <span className="text-xs font-medium tabular-nums">{variant.sellingPrice == null ? "—" : formatNPR(variant.sellingPrice)}</span> },
           { key: "specifications", header: "Specs", className: "text-center", render: (variant) => <span className="text-xs tabular-nums">{variant.specifications?.length ?? 0}</span> },
           {
             key: "status",
             header: "Status",
             render: (variant) => <StatusBadge value={variant.isPublished ? "PUBLISHED" : "UNPUBLISHED"} />,
           },
+          ...(canManage
+            ? [{
+                key: "actions",
+                header: "",
+                className: "w-16 text-right",
+                render: (variant: CatalogVariant) => (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-xs"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      openEdit(variant);
+                    }}
+                    aria-label={`Edit ${variant.name}`}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </Button>
+                ),
+              }]
+            : []),
         ]}
         rows={variantsQuery.data ?? []}
         loading={variantsQuery.isLoading}
@@ -237,7 +321,7 @@ export function VariantsTab() {
 
       <Dialog open={open} onOpenChange={(next) => next ? setOpen(true) : closeDialog()}>
         <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader><DialogTitle className="text-base">New Variant</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle className="text-base">{editingVariant ? "Edit Variant" : "New Variant"}</DialogTitle></DialogHeader>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
               <Label className="text-xs">Variant name *</Label>
@@ -259,6 +343,10 @@ export function VariantsTab() {
               <Input type="number" min="0.01" step="0.01" className="h-8 text-sm" value={form.priceNpr} onChange={(event) => setForm({ ...form, priceNpr: event.target.value })} />
             </div>
             <div className="space-y-1">
+              <Label className="text-xs">Selling price (NPR)</Label>
+              <Input type="number" min="0.01" step="0.01" className="h-8 text-sm" value={form.sellingPrice} onChange={(event) => setForm({ ...form, sellingPrice: event.target.value })} placeholder="Optional" />
+            </div>
+            <div className="space-y-1">
               <Label className="text-xs">Display order</Label>
               <Input type="number" min="0" step="1" className="h-8 text-sm" value={form.displayOrder} onChange={(event) => setForm({ ...form, displayOrder: event.target.value })} />
             </div>
@@ -266,14 +354,14 @@ export function VariantsTab() {
               <Switch checked={form.isPublished} onCheckedChange={(checked) => setForm({ ...form, isPublished: checked })} />
               <Label className="text-xs">Published on website</Label>
             </div>
-            <div className="col-span-2">
+            {!editingVariant && <div className="col-span-2">
               <SpecEditor value={specs} onChange={setSpecs} />
-            </div>
+            </div>}
           </div>
           <DialogFooter className="gap-2">
-            <Button variant="outline" size="sm" className="h-8 text-xs" onClick={closeDialog} disabled={createMutation.isPending}>Cancel</Button>
-            <Button size="sm" className="h-8 text-xs" onClick={create} disabled={createMutation.isPending}>
-              {createMutation.isPending ? "Saving..." : "Create variant"}
+            <Button variant="outline" size="sm" className="h-8 text-xs" onClick={closeDialog} disabled={isSaving}>Cancel</Button>
+            <Button size="sm" className="h-8 text-xs" onClick={save} disabled={isSaving}>
+              {isSaving ? "Saving..." : editingVariant ? "Save changes" : "Create variant"}
             </Button>
           </DialogFooter>
         </DialogContent>
