@@ -953,6 +953,7 @@ export interface CatalogVariant {
   color: string;
   colorHex?: string | null;
   priceNpr: number;
+  sellingPrice?: number | null;
   isPublished: boolean;
   displayOrder?: number | null;
   specifications: CatalogSpec[];

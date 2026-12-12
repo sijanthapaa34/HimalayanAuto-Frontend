@@ -5,7 +5,8 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { todayISO } from "@/lib/format";
+import { catalogApi } from "@/lib/api/catalog";
+import { formatNPR, todayISO } from "@/lib/format";
 import type { Motorcycle, Supplier } from "@/lib/types";
 import {
   Dialog,
@@ -59,6 +60,7 @@ interface FormState {
   color: string;
   colorHex: string;
   variantPriceNpr: string;
+  variantSellingPrice: string;
   variantSlug: string;
   variantName: string;
   variantIsNew: boolean;
@@ -112,6 +114,7 @@ function emptyForm(): FormState {
     color: "",
     colorHex: "",
     variantPriceNpr: "",
+    variantSellingPrice: "",
     variantSlug: "",
     variantName: "",
     variantIsNew: false,
@@ -197,7 +200,11 @@ const suppliersQ = useQuery({
 
   const brandSlugs = brandSlugsQ.data ?? {};
   const modelSlugs = modelSlugsQ.data ?? {};
-  const variantSlugs = variantSlugsQ.data ?? {};
+  const variants = variantsQ.data ?? [];
+  const selectedVariant = variants.find((variant) => variant.id === form.variantSlug);
+  const resolvedSellingPrice = form.variantIsNew
+    ? Number(form.variantSellingPrice) || Number(form.variantPriceNpr) || 0
+    : selectedVariant?.sellingPrice ?? selectedVariant?.priceNpr ?? 0;
 
   const set = (k: StringFormField, v: string) =>
     setForm((f) => ({ ...f, [k]: v }));
@@ -220,6 +227,8 @@ const suppliersQ = useQuery({
           variantSlug: "",
           variantName: "",
           variantIsNew: false,
+          variantPriceNpr: "",
+          variantSellingPrice: "",
         };
       }
       if (entity === "modelName") {
@@ -238,6 +247,8 @@ const suppliersQ = useQuery({
           variantSlug: "",
           variantName: "",
           variantIsNew: false,
+          variantPriceNpr: "",
+          variantSellingPrice: "",
         };
       }
       return {
@@ -248,6 +259,7 @@ const suppliersQ = useQuery({
         color: "",
         colorHex: "",
         variantPriceNpr: "",
+        variantSellingPrice: "",
         variantIsPublished: true,
         variantDisplayOrder: "1",
         specifications: [],
@@ -299,6 +311,7 @@ const suppliersQ = useQuery({
           color: "",
           colorHex: "",
           variantPriceNpr: "",
+          variantSellingPrice: "",
           specifications: [],
         };
       });
@@ -322,10 +335,13 @@ const suppliersQ = useQuery({
     if (newCatalogEntity === "variantName" && form.specifications.some((spec) => (spec.key.trim() || spec.value.trim()) && (!spec.key.trim() || !spec.value.trim()))) {
       modalErrors.specifications = "Each specification needs both a key and a value";
     }
-    if (newCatalogEntity === "variantName" && form.variantPriceNpr !== "" && (!isFinite(Number(form.variantPriceNpr)) || Number(form.variantPriceNpr) < 0)) {
-      modalErrors.variantPriceNpr = "Enter a valid non-negative variant price";
+    if (newCatalogEntity === "variantName" && (!isFinite(Number(form.variantPriceNpr)) || Number(form.variantPriceNpr) <= 0)) {
+      modalErrors.variantPriceNpr = "Enter a positive list price";
     }
-    const modalErrorKeys = [newCatalogEntity, "displacement", "color", "specifications", "variantPriceNpr"];
+    if (newCatalogEntity === "variantName" && form.variantSellingPrice !== "" && (!isFinite(Number(form.variantSellingPrice)) || Number(form.variantSellingPrice) <= 0)) {
+      modalErrors.variantSellingPrice = "Enter a positive selling price";
+    }
+    const modalErrorKeys = [newCatalogEntity, "displacement", "color", "specifications", "variantPriceNpr", "variantSellingPrice"];
     setErrors((current) => {
       const next = { ...current };
       modalErrorKeys.forEach((key) => delete next[key]);
@@ -384,6 +400,7 @@ const suppliersQ = useQuery({
         color: "",
         colorHex: "",
         variantPriceNpr: "",
+        variantSellingPrice: "",
         specifications: [],
       };
     });
@@ -410,10 +427,14 @@ const suppliersQ = useQuery({
     if (form.specifications.some((spec) => (spec.key.trim() || spec.value.trim()) && (!spec.key.trim() || !spec.value.trim()))) {
       errs.specifications = "Each specification needs both a key and a value";
     }
-    if (form.sellingPrice === "" || isNaN(Number(form.sellingPrice)) || Number(form.sellingPrice) < 0)
+    if (motorcycle && (form.sellingPrice === "" || isNaN(Number(form.sellingPrice)) || Number(form.sellingPrice) < 0))
       errs.sellingPrice = "Selling price is required";
-    if (form.variantIsNew && form.variantPriceNpr !== "" && (!isFinite(Number(form.variantPriceNpr)) || Number(form.variantPriceNpr) < 0))
-      errs.variantPriceNpr = "Enter a valid non-negative variant price";
+    if (form.variantIsNew && (!isFinite(Number(form.variantPriceNpr)) || Number(form.variantPriceNpr) <= 0))
+      errs.variantPriceNpr = "Enter a positive list price";
+    if (form.variantIsNew && form.variantSellingPrice !== "" && (!isFinite(Number(form.variantSellingPrice)) || Number(form.variantSellingPrice) <= 0))
+      errs.variantSellingPrice = "Enter a positive selling price";
+    if (!motorcycle && (!Number.isFinite(resolvedSellingPrice) || resolvedSellingPrice <= 0))
+      errs.variantName = "The selected variant must have a positive list or selling price";
     setErrors(errs);
     if (Object.keys(errs).length > 0) {
       toast.error("Please fix the highlighted fields");
@@ -466,6 +487,7 @@ const suppliersQ = useQuery({
               color: form.color.trim() || undefined,
               colorHex: form.colorHex.trim() || undefined,
               priceNpr: form.variantPriceNpr === "" ? undefined : Number(form.variantPriceNpr),
+              sellingPrice: form.variantSellingPrice === "" ? undefined : Number(form.variantSellingPrice),
               isPublished: form.variantIsPublished,
               displayOrder: Number(form.variantDisplayOrder) || 1,
               specifications: form.specifications
@@ -486,7 +508,7 @@ const suppliersQ = useQuery({
             modelYear: Math.trunc(year),
             purchaseDate: form.purchaseDate,
             costPrice: Number(form.costPrice) || 0,
-            sellingPrice: Number(form.sellingPrice),
+            sellingPrice: resolvedSellingPrice,
             isPricePublished: form.isPricePublished,
             notes: form.description.trim() || undefined,
           },
@@ -516,9 +538,9 @@ const suppliersQ = useQuery({
         const res = await api.post<Motorcycle>("/api/motorcycles", payload);
         toast.success("Motorcycle added to inventory");
         qc.invalidateQueries({ queryKey: ["motorcycles"] });
-        qc.invalidateQueries({ queryKey: ["motorcycle-brand-slugs"] });
-        qc.invalidateQueries({ queryKey: ["motorcycle-model-slugs"] });
-        qc.invalidateQueries({ queryKey: ["motorcycle-variant-slugs"] });
+        qc.invalidateQueries({ queryKey: ["catalog", "brand-options"] });
+        qc.invalidateQueries({ queryKey: ["catalog", "model-options"] });
+        qc.invalidateQueries({ queryKey: ["catalog", "variants", form.modelSlug] });
         qc.invalidateQueries({ queryKey: ["website-motorcycles"] });
         qc.invalidateQueries({ queryKey: ["website-overview"] });
         onSaved?.(res);
@@ -649,15 +671,15 @@ const suppliersQ = useQuery({
                     selectExistingCatalogEntry(
                       "variantName",
                       value === "__none" ? "" : value,
-                      value === "__none" ? "" : variantSlugs[value] ?? ""
+                      value === "__none" ? "" : variants.find((variant) => variant.id === value)?.name ?? ""
                     );
                   }}>
                     <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Select existing variant" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="__none" className="text-xs">Select existing variant</SelectItem>
                       {form.variantIsNew && form.variantName && <SelectItem value="__new_variant_selected" className="text-xs">New: {form.variantName}</SelectItem>}
-                      {Object.entries(variantSlugs).map(([slug, name]) => (
-                        <SelectItem key={slug} value={slug} className="text-xs">{name}</SelectItem>
+                      {variants.map((variant) => (
+                        <SelectItem key={variant.id} value={variant.id} className="text-xs">{variant.name} · {variant.color}</SelectItem>
                       ))}
                       <SelectSeparator />
                       <SelectItem value="__new_variant" className="text-xs">+ New variant</SelectItem>
@@ -671,12 +693,12 @@ const suppliersQ = useQuery({
                 <Input maxLength={17} className="h-8 text-sm font-mono" value={form.vin} onChange={(e) => set("vin", e.target.value.toUpperCase())} placeholder="Unique chassis number" />
                 {err("vin")}
               </div>
-              {!motorcycle && (brandSlugsQ.isError || modelSlugsQ.isError || variantSlugsQ.isError) && (
+              {!motorcycle && (brandSlugsQ.isError || modelSlugsQ.isError || variantsQ.isError) && (
                 <p role="alert" className="text-xs text-red-600 sm:col-span-2">
                   Could not load one or more catalog options.
                   {brandSlugsQ.error instanceof Error && ` Brand: ${brandSlugsQ.error.message}`}
                   {modelSlugsQ.error instanceof Error && ` Model: ${modelSlugsQ.error.message}`}
-                  {variantSlugsQ.error instanceof Error && ` Variant: ${variantSlugsQ.error.message}`}
+                  {variantsQ.error instanceof Error && ` Variant: ${variantsQ.error.message}`}
                 </p>
               )}
               <div className="space-y-1">
@@ -702,11 +724,20 @@ const suppliersQ = useQuery({
                 <Input type="number" min="0" className="h-8 text-sm" value={form.costPrice} onChange={(e) => set("costPrice", e.target.value)} disabled={!!motorcycle} />
                 {err("costPrice")}
               </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Selling price (Rs.) *</Label>
-                <Input type="number" min="0" className="h-8 text-sm" value={form.sellingPrice} onChange={(e) => set("sellingPrice", e.target.value)} />
-                {err("sellingPrice")}
-              </div>
+              {motorcycle ? (
+                <div className="space-y-1">
+                  <Label className="text-xs">Selling price (Rs.) *</Label>
+                  <Input type="number" min="0" className="h-8 text-sm" value={form.sellingPrice} onChange={(e) => set("sellingPrice", e.target.value)} />
+                  {err("sellingPrice")}
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  <Label className="text-xs">Variant selling price</Label>
+                  <div className="h-8 flex items-center rounded-md border bg-slate-50 px-3 text-sm text-slate-700">
+                    {resolvedSellingPrice > 0 ? formatNPR(resolvedSellingPrice) : "Set a list or selling price on the variant"}
+                  </div>
+                </div>
+              )}
               {motorcycle && <div className="space-y-1">
                 <Label className="text-xs">Discount (Rs.)</Label>
                 <Input type="number" min="0" className="h-8 text-sm" value={form.discount} onChange={(e) => set("discount", e.target.value)} disabled />
@@ -856,9 +887,14 @@ const suppliersQ = useQuery({
                 <Input className="h-8 text-sm" value={form.colorHex} onChange={(e) => set("colorHex", e.target.value)} placeholder="#245B91" />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">Variant price (Rs.)</Label>
-                <Input type="number" min="0" className="h-8 text-sm" value={form.variantPriceNpr} onChange={(e) => set("variantPriceNpr", e.target.value)} placeholder="Optional catalog price" />
+                <Label className="text-xs">List price (Rs.) *</Label>
+                <Input type="number" min="0.01" step="0.01" className="h-8 text-sm" value={form.variantPriceNpr} onChange={(e) => set("variantPriceNpr", e.target.value)} placeholder="Required catalog list price" />
                 {err("variantPriceNpr")}
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Selling price (Rs.)</Label>
+                <Input type="number" min="0.01" step="0.01" className="h-8 text-sm" value={form.variantSellingPrice} onChange={(e) => set("variantSellingPrice", e.target.value)} placeholder="Optional" />
+                {err("variantSellingPrice")}
               </div>
               <div className="space-y-1">
                 <Label className="text-xs">Display order</Label>

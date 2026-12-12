@@ -35,6 +35,7 @@ export interface CreateVariantRequest {
   color: string;
   colorHex?: string;
   priceNpr: number;
+  sellingPrice?: number;
   isPublished: boolean;
   displayOrder?: number;
   specifications: CatalogSpec[];
@@ -92,7 +93,7 @@ export const catalogApi = {
 
   brandOptions: () => api.get<Record<string, string>>("/api/catalog/brands/options"),
   modelOptions: (brandSlug: string) =>
-    api.get<Record<string, string>>(`/api/catalog/models/by-brand/${brandSlug}`),
+    api.get<Record<string, string>>(`/api/catalog/models/by-brand/${encodeURIComponent(brandSlug)}`),
   modelBySlug: (slug: string) =>
     api.get<CatalogModel>(`/api/catalog/models/${slug}`),
 };
