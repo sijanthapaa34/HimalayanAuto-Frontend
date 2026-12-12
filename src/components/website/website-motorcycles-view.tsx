@@ -11,16 +11,13 @@ import type { WebsiteMotorcycle } from "@/lib/types";
 import {
   listingCover,
   parseHighlights,
-  publicBasePrice,
-  publicDiscountPercent,
-  publicPrice,
   useUpdateWebsiteMotorcycle,
   useWebsiteMotorcycles,
   type WebsiteMotorcycleFilters,
 } from "./hooks";
 import { MotoListingEditor } from "./moto-listing-editor";
 import { TableSkeleton, Thumb, WebsiteStatusBadge } from "./shared";
-import { ImageManager, WebsitePricePreview } from "@/components/shared/image-manager";
+import { ImageManager } from "@/components/shared/image-manager";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -193,33 +190,12 @@ export function WebsiteMotorcyclesView() {
                         {m.brand} {m.model}
                       </p>
                       <p className="text-[11px] text-muted-foreground truncate">
-                        {[m.variant, String(m.year), m.color].filter(Boolean).join(" · ")}
+                        {[m.category, m.year ? String(m.year) : null].filter(Boolean).join(" · ")}
                       </p>
                     </div>
                   </TableCell>
                   <TableCell className="py-2">
-                    <div className="flex items-center gap-1.5">
-                      {publicDiscountPercent(m) > 0 && (
-                        <span className="text-xs text-slate-400 line-through">{formatNPR(publicBasePrice(m))}</span>
-                      )}
-                      <span className="text-sm font-medium">{formatNPR(publicPrice(m))}</span>
-                      {publicDiscountPercent(m) > 0 && (
-                        <Badge
-                          variant="outline"
-                          className="text-[10px] px-1 py-0 bg-orange-50 text-orange-700 border-orange-200"
-                        >
-                          {publicDiscountPercent(m)}% off
-                        </Badge>
-                      )}
-                      {m.websitePrice != null && (
-                        <Badge
-                          variant="outline"
-                          className="text-[10px] px-1 py-0 bg-slate-50 text-slate-500 border-slate-200"
-                        >
-                          override
-                        </Badge>
-                      )}
-                    </div>
+                    <span className="font-mono text-xs text-muted-foreground">{m.slug}</span>
                   </TableCell>
                   <TableCell className="py-2">
                     <WebsiteStatusBadge value={m.websiteStatus} />
@@ -344,23 +320,15 @@ function MotoPreviewDialog({
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-slate-900 truncate">
-                    {m.brand} {m.model} {m.variant}
+                    {m.brand} {m.model}
                   </p>
                   <p className="text-[11px] text-muted-foreground">
-                    {m.year} · {m.color}
+                    {[m.category, m.year ? String(m.year) : null].filter(Boolean).join(" · ")}
                   </p>
                   {m.websiteTagline && <p className="mt-0.5 text-xs italic text-slate-500">“{m.websiteTagline}”</p>}
                 </div>
                 <div className="text-right whitespace-nowrap">
-                  {publicDiscountPercent(m) > 0 && (
-                    <p className="text-[11px] text-slate-400 line-through">{formatNPR(publicBasePrice(m))}</p>
-                  )}
-                  <p className="text-sm font-bold text-orange-600">{formatNPR(publicPrice(m))}</p>
-                  {publicDiscountPercent(m) > 0 && (
-                    <span className="mt-0.5 inline-block rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-semibold text-orange-700">
-                      {publicDiscountPercent(m)}% OFF
-                    </span>
-                  )}
+                  <WebsiteStatusBadge value={m.websiteStatus} />
                 </div>
               </div>
               {highlights.length > 0 && (

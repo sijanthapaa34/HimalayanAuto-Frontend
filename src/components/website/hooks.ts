@@ -118,27 +118,6 @@ export function listingCover(m: {
   );
 }
 
-/** Base public price: override when set, otherwise the selling price. */
-export function publicBasePrice(m: { sellingPrice: number; websitePrice?: number | null }): number {
-  return m.websitePrice ?? m.sellingPrice;
-}
-
-/** Discount percent shown on the website listing (0-100). */
-export function publicDiscountPercent(m: { websiteDiscountPercent?: number | null }): number {
-  return Math.min(100, Math.max(0, m.websiteDiscountPercent ?? 0));
-}
-
-/** Final public price after the website discount percent is applied. */
-export function publicPrice(m: {
-  sellingPrice: number;
-  websitePrice?: number | null;
-  websiteDiscountPercent?: number | null;
-}): number {
-  const base = publicBasePrice(m);
-  const pct = publicDiscountPercent(m);
-  return Math.round(base * (1 - pct / 100));
-}
-
 // ---------- shared types ----------
 
 export type WebsiteSectionPage = "HOME" | "ABOUT" | "CONTACT" | "SERVICES";
@@ -147,12 +126,8 @@ export interface WebsiteTopMotorcycle {
   id: string;
   brand: string;
   model: string;
+  slug: string;
   year: number;
-  color: string;
-  variant?: string | null;
-  sellingPrice: number;
-  websitePrice?: number | null;
-  websiteDiscountPercent?: number;
   websiteStatus: string;
   websiteFeatured: boolean;
 }
@@ -279,8 +254,6 @@ export interface WebsiteMotorcyclePatch {
   websiteDescription?: string | null;
   websiteImages?: string[];
   websiteHighlights?: string[];
-  websitePrice?: number | null;
-  websiteDiscountPercent?: number;
   // Detail page sections
   websiteHeroImage?: string | null;
   websiteTagline?: string | null;
@@ -289,7 +262,6 @@ export interface WebsiteMotorcyclePatch {
   websiteEngineSpecs?: SpecRow[];
   websiteFeatures?: FeatureItem[];
   websiteLifestyleImages?: string[];
-  websiteColors?: ColorOption[];
   websiteTechSpecs?: GroupedSpecRow[];
 }
 

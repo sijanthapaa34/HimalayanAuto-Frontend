@@ -9,7 +9,6 @@ import { formatNPR } from "@/lib/format";
 import type { WebsiteBanner, WebsiteSection } from "@/lib/types";
 import {
   parseImages,
-  publicPrice,
   useBanners,
   useDeleteBanner,
   useSaveBanner,
@@ -212,7 +211,7 @@ export function WebsiteHomepageView() {
                     <p className="text-sm font-medium text-slate-800 truncate">
                       {m.brand} {m.model} <span className="font-normal text-muted-foreground">{m.year}</span>
                     </p>
-                    <p className="text-xs font-semibold text-orange-600">{formatNPR(publicPrice(m))}</p>
+                    <p className="text-xs text-muted-foreground">{m.slug ?? ''}</p>
                     <div className="mt-1 flex items-center gap-1.5">
                       <WebsiteStatusBadge value={m.websiteStatus} />
                       <Button

@@ -71,7 +71,7 @@ export function PurchasesView() {
   } = useQuery({
     queryKey: ["purchases", "statistics"],
     queryFn: () =>
-      api.get<PurchaseStatistics>("/api/purchase-orders/statistics"),
+      api.get<PurchaseStatistics>("/api/statistics/purchase"),
   });
 
   const items = pageItems(data);

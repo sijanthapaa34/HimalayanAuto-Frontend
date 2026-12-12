@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { Plus, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -23,10 +23,11 @@ import {
 } from "@/components/ui/dialog";
 import { DataTable } from "@/components/shared/data-table";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { catalogApi, errMsg } from "@/lib/api/catalog";
 import { useAuth } from "@/lib/store";
 import { formatNPR } from "@/lib/format";
-import type { CatalogSpec } from "@/lib/types";
+import type { CatalogSpec, CatalogVariant } from "@/lib/types";
 import { SpecEditor, cleanSpecs, findDuplicateKey } from "./spec-editor";
 import { toast } from "sonner";
 
@@ -50,12 +51,17 @@ export function VariantsTab() {
   const [modelId, setModelId] = useState("");
   const [modelOptions, setModelOptions] = useState<[string, string][]>([]);
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<CatalogVariant | null>(null);
+  const [deleting, setDeleting] = useState<CatalogVariant | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [specs, setSpecs] = useState<CatalogSpec[]>([]);
+  // Snapshots used to diff — only send changed fields on PATCH
+  const originalForm = useRef(EMPTY_FORM);
+  const originalSpecsJson = useRef("");
 
   const brandsQuery = useQuery({
-    queryKey: ["catalog", "brand-options"],
-    queryFn: catalogApi.brandOptions,
+    queryKey: ["catalog", "brands"],
+    queryFn: catalogApi.brands,
   });
   const variantsQuery = useQuery({
     queryKey: ["catalog", "variants", modelSlug],
@@ -101,16 +107,79 @@ export function VariantsTab() {
     }
   }
 
-  function closeDialog() {
-    if (createMutation.isPending) return;
-    setOpen(false);
+  function openCreate() {
+    setEditing(null);
     setForm(EMPTY_FORM);
     setSpecs([]);
+    originalForm.current = EMPTY_FORM;
+    originalSpecsJson.current = "";
+    setOpen(true);
   }
 
-  const createMutation = useMutation({
-    mutationFn: () =>
-      catalogApi.createVariant({
+  function openEdit(variant: CatalogVariant) {
+    setEditing(variant);
+    const populated = {
+      name: variant.name,
+      color: variant.color,
+      colorHex: variant.colorHex ?? "#111111",
+      priceNpr: String(variant.priceNpr),
+      displayOrder: variant.displayOrder ? String(variant.displayOrder) : "",
+      isPublished: variant.isPublished,
+    };
+    const populatedSpecs = (variant.specifications ?? []).map((s) => ({
+      key: s.key,
+      value: s.value,
+      unit: s.unit ?? "",
+      group: s.group ?? "",
+      displayOrder: s.displayOrder ?? undefined,
+    }));
+    setForm(populated);
+    setSpecs(populatedSpecs);
+    originalForm.current = populated;
+    // Build the snapshot from the server's raw specs run through cleanSpecs —
+    // the exact same path the mutationFn uses — so both sides are always comparable.
+    originalSpecsJson.current = JSON.stringify(cleanSpecs(populatedSpecs));
+    setOpen(true);
+  }
+
+  function closeDialog() {
+    if (saveMutation.isPending) return;
+    setOpen(false);
+    setEditing(null);
+    setForm(EMPTY_FORM);
+    setSpecs([]);
+    originalForm.current = EMPTY_FORM;
+    originalSpecsJson.current = "";
+  }
+
+  const saveMutation = useMutation({
+    mutationFn: () => {
+      if (editing) {
+        const orig = originalForm.current;
+        const patch: Parameters<typeof catalogApi.updateVariant>[1] = {};
+
+        if (form.name.trim() !== orig.name.trim())           patch.name = form.name.trim();
+        if (form.color.trim() !== orig.color.trim())         patch.color = form.color.trim();
+        if ((form.colorHex || undefined) !== (orig.colorHex || undefined)) patch.colorHex = form.colorHex || undefined;
+        if (Number(form.priceNpr) !== Number(orig.priceNpr)) patch.priceNpr = Number(form.priceNpr);
+        if (form.isPublished !== orig.isPublished)           patch.isPublished = form.isPublished;
+
+        const newOrder = form.displayOrder ? Number(form.displayOrder) : undefined;
+        const origOrder = orig.displayOrder ? Number(orig.displayOrder) : undefined;
+        if (newOrder !== origOrder) patch.displayOrder = newOrder;
+
+        const cleaned = cleanSpecs(specs);
+        const specsChanged = JSON.stringify(cleaned) !== originalSpecsJson.current;
+        if (specsChanged) patch.specifications = cleaned;
+
+        if (Object.keys(patch).length === 0) {
+          toast.info("No changes to save");
+          return Promise.resolve(editing); // nothing changed, skip the request
+        }
+
+        return catalogApi.updateVariant(editing.id, patch);
+      }
+      return catalogApi.createVariant({
         modelId,
         name: form.name.trim(),
         color: form.color.trim(),
@@ -119,9 +188,10 @@ export function VariantsTab() {
         isPublished: form.isPublished,
         displayOrder: form.displayOrder ? Number(form.displayOrder) : undefined,
         specifications: cleanSpecs(specs),
-      }),
+      });
+    },
     onSuccess: async () => {
-      toast.success("Variant created");
+      toast.success(editing ? "Variant updated" : "Variant created");
       await queryClient.invalidateQueries({
         queryKey: ["catalog", "variants", modelSlug],
       });
@@ -130,18 +200,24 @@ export function VariantsTab() {
     onError: (error) => toast.error(errMsg(error)),
   });
 
-  function openCreate() {
-    setForm(EMPTY_FORM);
-    setSpecs([]);
-    setOpen(true);
-  }
+  const deleteMutation = useMutation({
+    mutationFn: (variant: CatalogVariant) => catalogApi.deleteVariant(variant.id),
+    onSuccess: async () => {
+      toast.success("Variant deleted");
+      setDeleting(null);
+      await queryClient.invalidateQueries({
+        queryKey: ["catalog", "variants", modelSlug],
+      });
+    },
+    onError: (error) => toast.error(errMsg(error)),
+  });
 
-  function create() {
+  function save() {
     if (!canManage) {
       toast.error("Only administrators can manage catalog variants");
       return;
     }
-    if (!modelId) {
+    if (!editing && !modelId) {
       toast.error("Select a brand and model first");
       return;
     }
@@ -163,7 +239,7 @@ export function VariantsTab() {
       toast.error(`Duplicate specification key: ${duplicate}`);
       return;
     }
-    createMutation.mutate();
+    saveMutation.mutate();
   }
 
   return (
@@ -176,8 +252,8 @@ export function VariantsTab() {
             <Select value={brandSlug} onValueChange={(value) => void onBrandChange(value)}>
               <SelectTrigger className="h-8 w-48 text-xs"><SelectValue placeholder="Select brand" /></SelectTrigger>
               <SelectContent>
-                {Object.entries(brandsQuery.data ?? {}).map(([slug, name]) => (
-                  <SelectItem key={slug} value={slug} className="text-xs">{name}</SelectItem>
+                {(brandsQuery.data ?? []).map((brand) => (
+                  <SelectItem key={brand.slug} value={brand.slug} className="text-xs">{brand.name}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -215,6 +291,21 @@ export function VariantsTab() {
             header: "Status",
             render: (variant) => <StatusBadge value={variant.isPublished ? "PUBLISHED" : "UNPUBLISHED"} />,
           },
+          {
+            key: "actions",
+            header: "",
+            className: "text-right w-28",
+            render: (variant) => canManage ? (
+              <div className="flex justify-end gap-1">
+                <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={(e) => { e.stopPropagation(); openEdit(variant); }}>
+                  <Pencil className="h-3 w-3 mr-1" /> Edit
+                </Button>
+                <Button variant="ghost" size="sm" className="h-7 w-7 px-0 text-red-600" onClick={(e) => { e.stopPropagation(); setDeleting(variant); }}>
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            ) : null,
+          },
         ]}
         rows={variantsQuery.data ?? []}
         loading={variantsQuery.isLoading}
@@ -237,30 +328,32 @@ export function VariantsTab() {
 
       <Dialog open={open} onOpenChange={(next) => next ? setOpen(true) : closeDialog()}>
         <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader><DialogTitle className="text-base">New Variant</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle className="text-base">{editing ? "Edit Variant" : "New Variant"}</DialogTitle>
+          </DialogHeader>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
               <Label className="text-xs">Variant name *</Label>
-              <Input className="h-8 text-sm" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="Premium" />
+              <Input className="h-8 text-sm" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Premium" />
             </div>
             <div className="space-y-1">
               <Label className="text-xs">Color *</Label>
-              <Input className="h-8 text-sm" value={form.color} onChange={(event) => setForm({ ...form, color: event.target.value })} placeholder="Black" />
+              <Input className="h-8 text-sm" value={form.color} onChange={(e) => setForm({ ...form, color: e.target.value })} placeholder="Black" />
             </div>
             <div className="space-y-1">
               <Label className="text-xs">Color swatch</Label>
               <div className="flex gap-2">
-                <Input type="color" className="h-8 w-14 p-1" value={form.colorHex} onChange={(event) => setForm({ ...form, colorHex: event.target.value })} />
-                <Input className="h-8 text-sm" value={form.colorHex} onChange={(event) => setForm({ ...form, colorHex: event.target.value })} />
+                <Input type="color" className="h-8 w-14 p-1" value={form.colorHex} onChange={(e) => setForm({ ...form, colorHex: e.target.value })} />
+                <Input className="h-8 text-sm" value={form.colorHex} onChange={(e) => setForm({ ...form, colorHex: e.target.value })} />
               </div>
             </div>
             <div className="space-y-1">
               <Label className="text-xs">List price (NPR) *</Label>
-              <Input type="number" min="0.01" step="0.01" className="h-8 text-sm" value={form.priceNpr} onChange={(event) => setForm({ ...form, priceNpr: event.target.value })} />
+              <Input type="number" min="0.01" step="0.01" className="h-8 text-sm" value={form.priceNpr} onChange={(e) => setForm({ ...form, priceNpr: e.target.value })} />
             </div>
             <div className="space-y-1">
               <Label className="text-xs">Display order</Label>
-              <Input type="number" min="0" step="1" className="h-8 text-sm" value={form.displayOrder} onChange={(event) => setForm({ ...form, displayOrder: event.target.value })} />
+              <Input type="number" min="0" step="1" className="h-8 text-sm" value={form.displayOrder} onChange={(e) => setForm({ ...form, displayOrder: e.target.value })} />
             </div>
             <div className="flex items-end gap-2 pb-2">
               <Switch checked={form.isPublished} onCheckedChange={(checked) => setForm({ ...form, isPublished: checked })} />
@@ -271,13 +364,24 @@ export function VariantsTab() {
             </div>
           </div>
           <DialogFooter className="gap-2">
-            <Button variant="outline" size="sm" className="h-8 text-xs" onClick={closeDialog} disabled={createMutation.isPending}>Cancel</Button>
-            <Button size="sm" className="h-8 text-xs" onClick={create} disabled={createMutation.isPending}>
-              {createMutation.isPending ? "Saving..." : "Create variant"}
+            <Button variant="outline" size="sm" className="h-8 text-xs" onClick={closeDialog} disabled={saveMutation.isPending}>Cancel</Button>
+            <Button size="sm" className="h-8 text-xs" onClick={save} disabled={saveMutation.isPending}>
+              {saveMutation.isPending ? "Saving..." : editing ? "Save changes" : "Create variant"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={!!deleting}
+        onOpenChange={(next) => !next && setDeleting(null)}
+        title="Delete this variant?"
+        description={`"${deleting?.name} – ${deleting?.color}" will be removed from the catalog. This cannot be undone.`}
+        confirmLabel="Delete"
+        destructive
+        loading={deleteMutation.isPending}
+        onConfirm={() => deleting && deleteMutation.mutate(deleting)}
+      />
     </div>
   );
 }

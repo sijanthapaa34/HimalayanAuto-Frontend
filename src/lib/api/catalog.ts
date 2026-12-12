@@ -40,6 +40,28 @@ export interface CreateVariantRequest {
   specifications: CatalogSpec[];
 }
 
+export interface UpdateModelRequest {
+  name?: string;
+  modelYear?: number;
+  displacement?: number;
+  category?: string;
+  warranty?: string;
+  description?: string;
+  websiteDescription?: string;
+  isActive?: boolean;
+  isPublished?: boolean;
+}
+
+export interface UpdateVariantRequest {
+  name?: string;
+  color?: string;
+  colorHex?: string;
+  priceNpr?: number;
+  isPublished?: boolean;
+  displayOrder?: number;
+  specifications?: CatalogSpec[];
+}
+
 export const catalogApi = {
   brands: () => api.get<Brand[]>("/api/catalog/brands"),
   createBrand: (b: CreateBrandRequest) => api.post<Brand>("/api/catalog/brands", b),
@@ -50,6 +72,10 @@ export const catalogApi = {
 
   models: () => api.get<CatalogModel[]>("/api/catalog/models"),
   createModel: (m: CreateModelRequest) => api.post<CatalogModel>("/api/catalog/models", m),
+  updateModel: (id: string, m: UpdateModelRequest) =>
+    api.patch<CatalogModel>(`/api/catalog/models/${encodeURIComponent(id)}`, m),
+  deleteModel: (id: string) =>
+    api.del<void>(`/api/catalog/models/${encodeURIComponent(id)}`),
 
   variants: (modelSlug?: string) =>
     api.get<CatalogVariant[]>(
@@ -59,6 +85,11 @@ export const catalogApi = {
     ),
   createVariant: (v: CreateVariantRequest) =>
     api.post<CatalogVariant>("/api/catalog/variants", v),
+  updateVariant: (id: string, v: UpdateVariantRequest) =>
+    api.patch<CatalogVariant>(`/api/catalog/variants/${encodeURIComponent(id)}`, v),
+  deleteVariant: (id: string) =>
+    api.del<void>(`/api/catalog/variants/${encodeURIComponent(id)}`),
+
   brandOptions: () => api.get<Record<string, string>>("/api/catalog/brands/options"),
   modelOptions: (brandSlug: string) =>
     api.get<Record<string, string>>(`/api/catalog/models/by-brand/${brandSlug}`),

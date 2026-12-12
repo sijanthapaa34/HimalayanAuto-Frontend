@@ -5,6 +5,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, qs } from "@/lib/api";
+import { catalogApi } from "@/lib/api/catalog";
 import { useAuth, useNav } from "@/lib/store";
 import { formatNPR, humanize } from "@/lib/format";
 import type { Motorcycle } from "@/lib/types";
@@ -82,8 +83,8 @@ export function MotorcyclesView() {
   });
 
   const brandsQ = useQuery({
-    queryKey: ["motorcycle-brand-slugs"],
-    queryFn: () => api.get<Record<string, string>>("/api/motorcycles/brands"),
+    queryKey: ["catalog", "brands"],
+    queryFn: catalogApi.brands,
   });
 
   const items = pageItems(data);
@@ -209,8 +210,8 @@ export function MotorcyclesView() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all" className="text-xs">All brands</SelectItem>
-                {Object.entries(brandsQ.data ?? {}).map(([slug, name]) => (
-                  <SelectItem key={slug} value={slug} className="text-xs">{name}</SelectItem>
+                {(brandsQ.data ?? []).map((brand) => (
+                  <SelectItem key={brand.slug} value={brand.slug} className="text-xs">{brand.name}</SelectItem>
                 ))}
               </SelectContent>
             </Select>

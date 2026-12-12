@@ -181,17 +181,17 @@ const suppliersQ = useQuery({
 
   const brandSlugsQ = useQuery({
     queryKey: ["motorcycle-brand-slugs"],
-    queryFn: () => api.get<Record<string, string>>("/api/motorcycles/brands"),
+    queryFn: () => api.get<Record<string, string>>("/api/catalog/brands"),
     enabled: open && !motorcycle,
   });
   const modelSlugsQ = useQuery({
     queryKey: ["motorcycle-model-slugs", form.brandSlug],
-    queryFn: () => api.get<Record<string, string>>(`/api/motorcycles/brands/${encodeURIComponent(form.brandSlug)}/models`),
+    queryFn: () => api.get<Record<string, string>>(`/api/catalog/brands/${encodeURIComponent(form.brandSlug)}/models`),
     enabled: open && !motorcycle && !!form.brandSlug && !form.brandIsNew,
   });
   const variantSlugsQ = useQuery({
     queryKey: ["motorcycle-variant-slugs", form.modelSlug],
-    queryFn: () => api.get<Record<string, string>>(`/api/motorcycles/models/${encodeURIComponent(form.modelSlug)}/variants`),
+    queryFn: () => api.get<Record<string, string>>(`/api/catalog/models/${encodeURIComponent(form.modelSlug)}/variants`),
     enabled: open && !motorcycle && !!form.modelSlug && !form.modelIsNew,
   });
 

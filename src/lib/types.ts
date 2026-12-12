@@ -717,20 +717,25 @@ export interface WebsiteInquiry {
   updatedAt: string;
 }
 
-/** Motorcycle + website listing fields (same record as inventory — no duplicates) */
-export interface WebsiteMotorcycle extends Motorcycle {
-  brand?: string;
-  model?: string;
-  variant?: string;
+/** Motorcycle model + website listing fields (model-based, no physical inventory) */
+export interface WebsiteMotorcycle {
+  id: string;
+  brand?: string | null;
+  model?: string | null;
+  slug?: string | null;
+  year?: number | null;
+  displacement?: number | null;
+  category?: string | null;
+  warranty?: string | null;
+  createdAt: string;
+  // website fields
   websiteStatus: string; // PUBLISHED, UNPUBLISHED
   websiteFeatured: boolean;
   websiteDescription?: string | null;
   websiteImages: string; // JSON array of image URLs
   websiteHighlights: string; // JSON array of strings
-  websitePrice?: number | null;
-  websiteDiscountPercent?: number;
   websitePublishedAt?: string | null;
-  // Detail page sections (JSON string columns)
+  // Website detail page sections (JSON string columns unless noted)
   websiteHeroImage?: string | null;
   websiteTagline?: string | null;
   websiteOverview?: string | null;
@@ -738,7 +743,6 @@ export interface WebsiteMotorcycle extends Motorcycle {
   websiteEngineSpecs: string; // JSON SpecRow[]
   websiteFeatures: string; // JSON FeatureItem[]
   websiteLifestyleImages: string; // JSON array of image URLs
-  websiteColors: string; // JSON ColorOption[]
   websiteTechSpecs: string; // JSON GroupedSpecRow[]
 }
 
@@ -752,10 +756,12 @@ export interface WebsiteProduct extends Product {
 }
 
 export interface WebsiteOverviewStats {
-  publishedMotorcycles: number;
-  featuredMotorcycles: number;
-  visibleProducts: number;
-  featuredProducts: number;
+  publishedModels: number;
+  featuredModels: number;
+  visibleAccessories: number;
+  featuredAccessories: number;
+  visibleSpareparts: number;
+  featuredSpareparts: number;
   activeBanners: number;
   publishedSections: number;
   newInquiries: number;

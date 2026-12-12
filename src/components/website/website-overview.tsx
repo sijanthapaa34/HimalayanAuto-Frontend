@@ -9,7 +9,6 @@ import { useNav } from "@/lib/store";
 import { formatNPR, timeAgo } from "@/lib/format";
 import type { WebsiteInquiry } from "@/lib/types";
 import {
-  publicPrice,
   useUpdateWebsiteSettings,
   useWebsiteOverview,
   useWebsiteSettings,
@@ -75,8 +74,8 @@ export function WebsiteOverviewView() {
       ) : (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <StatCard label="Published Motorcycles" value={stats?.publishedMotorcycles ?? 0} icon={Bike} tone="success" hint="Live listings" />
-            <StatCard label="Visible Products" value={stats?.visibleProducts ?? 0} icon={Package} hint="Shown on the website" />
+            <StatCard label="Published Models" value={stats?.publishedModels ?? 0} icon={Bike} tone="success" hint="Live on the website" />
+            <StatCard label="Visible Products" value={(stats?.visibleAccessories ?? 0) + (stats?.visibleSpareparts ?? 0)} icon={Package} hint="Accessories + spare parts" />
             <StatCard
               label="New Inquiries"
               value={stats?.newInquiries ?? 0}
@@ -239,7 +238,7 @@ function MotorcycleRow({ m, onClick }: { m: WebsiteTopMotorcycle; onClick: () =>
         <p className="text-xs font-medium text-slate-800 truncate">
           {m.brand} {m.model} <span className="font-normal text-muted-foreground">{m.year}</span>
         </p>
-        <p className="text-[11px] font-semibold text-orange-600">{formatNPR(publicPrice(m))}</p>
+        <p className="text-[11px] text-muted-foreground">{m.slug ?? ''}</p>
       </div>
       {m.websiteFeatured && <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400 shrink-0" />}
       <WebsiteStatusBadge value={m.websiteStatus} className="shrink-0" />

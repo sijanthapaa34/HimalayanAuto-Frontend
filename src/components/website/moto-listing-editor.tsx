@@ -21,7 +21,6 @@ import {
   Image as ImageIcon,
   Images,
   ListTree,
-  Palette,
   Plus,
   Sparkles,
   Tag,
@@ -29,10 +28,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { formatNPR } from "@/lib/format";
 import type { ColorOption, FeatureItem, GroupedSpecRow, SpecRow, WebsiteMotorcycle } from "@/lib/types";
 import {
-  parseColors,
   parseEngineSpecs,
   parseFeatures,
   parseHighlights,
@@ -41,7 +38,7 @@ import {
   useUpdateWebsiteMotorcycle,
 } from "./hooks";
 import { StringListEditor, Thumb } from "./shared";
-import { ImageManager, WebsitePricePreview } from "@/components/shared/image-manager";
+import { ImageManager } from "@/components/shared/image-manager";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -406,20 +403,14 @@ function MotoListingEditorInner({
   const [engineSpecs, setEngineSpecs] = useState<SpecRow[]>(parseEngineSpecs(m?.websiteEngineSpecs));
   const [features, setFeatures] = useState<FeatureItem[]>(parseFeatures(m?.websiteFeatures));
   const [lifestyle, setLifestyle] = useState<string[]>(parseImages(m?.websiteLifestyleImages));
-  const [colors, setColors] = useState<ColorOption[]>(parseColors(m?.websiteColors));
   const [techSpecs, setTechSpecs] = useState<GroupedSpecRow[]>(parseTechSpecs(m?.websiteTechSpecs));
 
   // Listing basics
   const [description, setDescription] = useState(m?.websiteDescription ?? "");
-  const [price, setPrice] = useState(m?.websitePrice != null ? String(m.websitePrice) : "");
-  const [discountPct, setDiscountPct] = useState(String(m?.websiteDiscountPercent ?? 0));
   const [highlights, setHighlights] = useState<string[]>(parseHighlights(m?.websiteHighlights));
   const [images, setImages] = useState<string[]>(parseImages(m?.websiteImages));
 
   if (!m) return null;
-
-  const basePrice = Number(price) || m.sellingPrice;
-  const pct = Math.min(100, Math.max(0, Number(discountPct) || 0));
 
   function save() {
     if (!m) return;
@@ -429,19 +420,6 @@ function MotoListingEditorInner({
     if (description.trim().length > 4000) return toast.error("Description must be at most 4000 characters");
     if (features.some((f) => f.title.trim().length > 80)) return toast.error("Feature titles must be at most 80 characters");
     if (features.some((f) => f.description.trim().length > 300)) return toast.error("Feature descriptions must be at most 300 characters");
-    if (colors.some((c) => !/^#[0-9a-fA-F]{3,8}$/.test(c.hex.trim()))) {
-      return toast.error("Color hex values must look like #RRGGBB");
-    }
-    const p = price.trim();
-    if (p !== "" && (isNaN(Number(p)) || Number(p) < 0)) {
-      toast.error("Enter a valid price override");
-      return;
-    }
-    const d = Number(discountPct) || 0;
-    if (isNaN(d) || d < 0 || d > 100) {
-      toast.error("Discount must be between 0 and 100");
-      return;
-    }
 
     update.mutate(
       {
@@ -459,20 +437,11 @@ function MotoListingEditorInner({
           .map((f) => ({ title: f.title.trim(), description: f.description.trim() }))
           .filter((f) => f.title && f.description),
         websiteLifestyleImages: lifestyle.map((i) => i.trim()).filter(Boolean),
-        websiteColors: colors
-          .map((c) => ({
-            name: c.name.trim(),
-            hex: c.hex.trim(),
-            image: c.image?.trim() || undefined,
-          }))
-          .filter((c) => c.name && c.hex),
         websiteTechSpecs: techSpecs
           .map((r) => ({ group: r.group.trim(), label: r.label.trim(), value: r.value.trim() }))
           .filter((r) => r.group && r.label && r.value),
         // Listing basics
         websiteDescription: description.trim() || null,
-        websitePrice: p === "" ? null : Number(p),
-        websiteDiscountPercent: d,
         websiteHighlights: highlights.map((h) => h.trim()).filter(Boolean),
         websiteImages: images.map((i) => i.trim()).filter(Boolean),
       },
@@ -492,9 +461,8 @@ function MotoListingEditorInner({
     { value: "engine", label: "Engine Specs", icon: Gauge },
     { value: "features", label: "Features", icon: Sparkles },
     { value: "lifestyle", label: "Lifestyle", icon: Camera },
-    { value: "colors", label: "Colors", icon: Palette },
     { value: "specs", label: "Tech Specs", icon: ListTree },
-    { value: "listing", label: "Listing & Price", icon: Tag },
+    { value: "listing", label: "Listing", icon: Tag },
   ] as const;
 
   return (
@@ -573,10 +541,7 @@ function MotoListingEditorInner({
             <ImageManager images={lifestyle} onChange={setLifestyle} max={8} kind="motorcycle" />
           </TabsContent>
 
-          {/* 7 — Available colors */}
-          <TabsContent value="colors" className="space-y-3 pt-3">
-            <ColorsEditor rows={colors} onChange={setColors} />
-          </TabsContent>
+          {/* 7 — Available colors (note: color options are managed via Variant CRUD) */}
 
           {/* 8 — Technical specifications */}
           <TabsContent value="specs" className="space-y-3 pt-3">
@@ -595,34 +560,9 @@ function MotoListingEditorInner({
               />
             </div>
             <ImageManager images={images} onChange={setImages} max={8} kind="motorcycle" />
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label className="text-xs">Public price override (Rs.)</Label>
-                <Input
-                  type="number"
-                  min="0"
-                  className="h-8 text-sm"
-                  value={price}
-                  onChange={(e) => setPrice(e.target.value)}
-                  placeholder={String(m.sellingPrice)}
-                />
-                <p className="text-[11px] text-muted-foreground">
-                  Leave empty to show the selling price ({formatNPR(m.sellingPrice)}).
-                </p>
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Website discount (%)</Label>
-                <Input
-                  type="number"
-                  min="0"
-                  max="100"
-                  className="h-8 text-sm"
-                  value={discountPct}
-                  onChange={(e) => setDiscountPct(e.target.value)}
-                />
-                <p className="text-[11px] text-muted-foreground">Shown as a % off badge on the listing.</p>
-              </div>
-            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Pricing is managed per-variant in the Variants section of the catalog. The first image is used as the card cover.
+            </p>
             <StringListEditor
               label="Highlights"
               values={highlights}
@@ -630,7 +570,6 @@ function MotoListingEditorInner({
               placeholder="e.g. 450cc liquid-cooled engine"
               max={10}
             />
-            <WebsitePricePreview sellingPrice={m.sellingPrice} override={basePrice} discountPercent={pct} />
           </TabsContent>
         </Tabs>
 
