@@ -197,6 +197,11 @@ const suppliersQ = useQuery({
     queryFn: () => api.get<Record<string, string>>(`/api/catalog/models/${encodeURIComponent(form.modelSlug)}/variants`),
     enabled: open && !motorcycle && !!form.modelSlug && !form.modelIsNew,
   });
+  const variantsQ = useQuery({
+  queryKey: ["catalog", "variants", form.modelSlug],
+  queryFn: () => catalogApi.variants(form.modelSlug),
+  enabled: open && !motorcycle && !!form.modelSlug && !form.modelIsNew,
+});
 
   const brandSlugs = brandSlugsQ.data ?? {};
   const modelSlugs = modelSlugsQ.data ?? {};

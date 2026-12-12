@@ -6,7 +6,6 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, qs } from "@/lib/api";
 import { catalogApi } from "@/lib/api/catalog";
-import { catalogApi } from "@/lib/api/catalog";
 import { useAuth, useNav } from "@/lib/store";
 import { formatNPR, humanize } from "@/lib/format";
 import type { Motorcycle } from "@/lib/types";
