@@ -590,7 +590,6 @@ export const PAYMENT_STATUSES = [
   "UNPAID",
   "PENDING",
   "PARTIAL",
-  "PAID",
   "CLEARED",
   "BOUNCED",
   "REFUNDED",

@@ -337,7 +337,7 @@ export function PurchaseFormDialog({
                             <SelectItem key={variant.id} value={variant.id} className="text-xs">
                               <span className="inline-flex items-center gap-2">
                                 <span className="h-3 w-3 rounded-full border" style={{ backgroundColor: variant.colorHex || "#64748b" }} />
-                                {variant.name} · {variant.color} · {formatNPR(variant.priceNpr)}
+                                {variant.name} 
                               </span>
                             </SelectItem>
                           ))}</SelectContent>

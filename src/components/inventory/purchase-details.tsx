@@ -26,14 +26,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  ShoppingCart,
-  PackageCheck,
-} from "lucide-react";
+import { ShoppingCart, PackageCheck } from "lucide-react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { PurchaseFormDialog } from "./purchase-form";
-import { ReceiveDialog as PurchaseReceiveDialog, RegisterBikeDialog } from "./purchase-action-dialogs";
+import {
+  ReceiveDialog as PurchaseReceiveDialog,
+  RegisterBikeDialog,
+} from "./purchase-action-dialogs";
 
 interface PurchaseDetailItem {
   id: string;
@@ -77,8 +77,13 @@ interface PurchaseDetail {
 }
 
 function toPurchaseDetail(order: PurchaseOrderRecord): PurchaseDetail {
-  const invoiceMatch = order.notes?.match(/(?:^|\n)Supplier invoice: ([^\n]+)/);
-  const notes = order.notes?.replace(/(?:^|\n)Supplier invoice: [^\n]+/, "").trim();
+  const invoiceMatch = order.notes?.match(
+    /(?:^|\n)Supplier invoice: ([^\n]+)/
+  );
+
+  const notes = order.notes
+    ?.replace(/(?:^|\n)Supplier invoice: [^\n]+/, "")
+    .trim();
 
   return {
     id: order.id,
@@ -104,7 +109,9 @@ function toPurchaseDetail(order: PurchaseOrderRecord): PurchaseDetail {
       purchaseId: order.id,
       productId: item.inventoryItemId ?? null,
       isMotorcycle: item.isMotorcycle === true || !!item.variantId,
-      description: `${item.itemName ?? item.description}${item.itemSku ? ` · ${item.itemSku}` : ""}`,
+      description: `${item.itemName ?? item.description}${
+        item.itemSku ? ` · ${item.itemSku}` : ""
+      }`,
       itemSku: item.itemSku ?? null,
       quantity: item.qty,
       receivedQty: item.qtyReceived,
@@ -114,7 +121,6 @@ function toPurchaseDetail(order: PurchaseOrderRecord): PurchaseDetail {
     })),
     paidAmount: order.paidAmount,
     userName: order.createdByName,
-
     createdAt: order.createdAt,
   };
 }
@@ -125,8 +131,29 @@ interface ReceiveTarget {
   remaining: number;
 }
 
+// Allowed payment-status transitions.
+const PAYMENT_STATUS_TRANSITIONS: Record<
+  PaymentStatus,
+  PaymentStatus[]
+> = {
+  UNPAID: ["PENDING", "PARTIAL", "CLEARED"],
+  PENDING: ["PARTIAL", "CLEARED", "BOUNCED"],
+  PARTIAL: ["PARTIAL", "CLEARED", "BOUNCED"],
+  CLEARED: ["REFUNDED"],
+  BOUNCED: ["PENDING", "UNPAID"],
+  REFUNDED: [],
+};
 
-// ================= Existing purchase view =================
+const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
+  UNPAID: "Unpaid",
+  PENDING: "Pending",
+  PARTIAL: "Partial",
+  CLEARED: "Cleared",
+  BOUNCED: "Bounced",
+  REFUNDED: "Refunded",
+};
+
+// ================= Purchase Details View =================
 
 export function PurchaseDetailsView({
   params,
@@ -139,11 +166,36 @@ export function PurchaseDetailsView({
 
   const isNew = params.id === "new";
 
-  const [receiveTarget, setReceiveTarget] = useState<ReceiveTarget | null>(null);
+  const [receiveTarget, setReceiveTarget] =
+    useState<ReceiveTarget | null>(null);
+
   const [receiveOpen, setReceiveOpen] = useState(false);
-  const [registerTarget, setRegisterTarget] = useState<{ itemId: string; label: string; pending: number } | null>(null);
-  const [confirmAction, setConfirmAction] = useState<"approve" | "order" | "close" | null>(null);
+
+  const [registerTarget, setRegisterTarget] = useState<{
+    itemId: string;
+    label: string;
+    pending: number;
+  } | null>(null);
+
+  const [confirmAction, setConfirmAction] = useState<
+    "approve" | "order" | "close" | null
+  >(null);
+
   const [busy, setBusy] = useState(false);
+
+  const [paymentStatusTarget, setPaymentStatusTarget] =
+    useState<PaymentStatus | "">("");
+
+  // Cumulative paid amount for PARTIAL payments.
+  const [paymentAmount, setPaymentAmount] = useState("");
+
+  // ADMIN and SERVICE can update payment status.
+  const canUpdatePayment = ["ADMIN", "SERVICE"].includes(
+    user?.role ?? ""
+  );
+
+  // Only ADMIN can manage purchase-order workflow actions.
+  const canManage = user?.role === "ADMIN";
 
   const { data, isLoading } = useQuery({
     queryKey: ["purchase", params.id],
@@ -183,10 +235,22 @@ export function PurchaseDetailsView({
     ["ORDERED", "PARTIAL_RECEIVED"].includes(purchase.status) &&
     !allReceived &&
     !["CLOSED", "CANCELLED"].includes(purchase.status);
-  const canManage = user?.role === "ADMIN";
 
   const paidTotal = purchase?.paidAmount ?? 0;
-  const due = purchase ? Math.max(0, purchase.total - paidTotal) : 0;
+
+  const due = purchase
+    ? Math.max(0, purchase.total - paidTotal)
+    : 0;
+
+  // Preview the due amount while entering a cumulative payment.
+  const enteredPaymentAmount = Number(paymentAmount);
+
+  const previewDue =
+    purchase &&
+    paymentAmount.trim() !== "" &&
+    Number.isFinite(enteredPaymentAmount)
+      ? Math.max(0, purchase.total - enteredPaymentAmount)
+      : due;
 
   async function patchAction(body: Record<string, unknown>) {
     const action = body.action;
@@ -208,7 +272,10 @@ export function PurchaseDetailsView({
         );
       } else if (action === "receive") {
         const received = body.received as Record<string, number>;
-        const entries = Object.entries(received).filter(([, qty]) => qty > 0);
+
+        const entries = Object.entries(received).filter(
+          ([, qty]) => qty > 0
+        );
 
         for (const [poItemId, qtyReceived] of entries) {
           order = await api.post<PurchaseOrderRecord>(
@@ -232,11 +299,116 @@ export function PurchaseDetailsView({
 
       return toPurchaseDetail(order);
     } finally {
-      await qc.refetchQueries({ queryKey: ["purchase", params.id], exact: true });
-      await qc.invalidateQueries({ queryKey: ["purchases"] });
-      await qc.invalidateQueries({ queryKey: ["inventory"] });
-      await qc.invalidateQueries({ queryKey: ["products"] });
-      await qc.invalidateQueries({ queryKey: ["movements"] });
+      await qc.refetchQueries({
+        queryKey: ["purchase", params.id],
+        exact: true,
+      });
+
+      await qc.invalidateQueries({
+        queryKey: ["purchases"],
+      });
+
+      await qc.invalidateQueries({
+        queryKey: ["inventory"],
+      });
+
+      await qc.invalidateQueries({
+        queryKey: ["products"],
+      });
+
+      await qc.invalidateQueries({
+        queryKey: ["movements"],
+      });
+    }
+  }
+
+  // Update payment status and cumulative paid amount.
+  async function updatePaymentStatus() {
+    if (!purchase || !paymentStatusTarget) return;
+
+    const allowedTransitions =
+      PAYMENT_STATUS_TRANSITIONS[purchase.paymentStatus];
+
+    if (!allowedTransitions.includes(paymentStatusTarget)) {
+      toast.error("This payment status transition is not allowed");
+      return;
+    }
+
+    let paidAmount: number | undefined;
+
+    // PARTIAL requires the cumulative amount paid so far.
+    if (paymentStatusTarget === "PARTIAL") {
+      if (paymentAmount.trim() === "") {
+        toast.error("Enter the total amount paid so far");
+        return;
+      }
+
+      paidAmount = Number(paymentAmount);
+
+      if (!Number.isFinite(paidAmount) || paidAmount <= 0) {
+        toast.error("Enter a valid payment amount");
+        return;
+      }
+
+      if (paidAmount < purchase.paidAmount) {
+        toast.error(
+          "The cumulative paid amount cannot be less than the previously recorded amount"
+        );
+        return;
+      }
+
+      if (paidAmount >= purchase.total) {
+        toast.error(
+          "For full payment, select CLEARED instead"
+        );
+        return;
+      }
+    }
+
+    setBusy(true);
+
+    try {
+      await api.patch<PurchaseOrderRecord>(
+        `/api/purchase-orders/${params.id}/payment-status`,
+        {
+          paymentStatus: paymentStatusTarget,
+          ...(paymentStatusTarget === "PARTIAL"
+            ? { paidAmount }
+            : {}),
+        }
+      );
+
+      await qc.refetchQueries({
+        queryKey: ["purchase", params.id],
+        exact: true,
+      });
+
+      await qc.invalidateQueries({
+        queryKey: ["purchases"],
+      });
+
+      const updatedStatus = paymentStatusTarget;
+
+      setPaymentStatusTarget("");
+      setPaymentAmount("");
+
+      toast.success(
+        updatedStatus === "CLEARED"
+          ? "Payment fully cleared"
+          : updatedStatus === "PARTIAL"
+            ? "Partial payment amount updated"
+            : `Payment status updated to ${
+                PAYMENT_STATUS_LABELS[updatedStatus]
+              }`
+      );
+    } catch (e) {
+      toast.error(
+        e instanceof Error
+          ? e.message
+          : "Failed to update payment status"
+      );
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -260,7 +432,9 @@ export function PurchaseDetailsView({
       toast.success("Stock updated — all items received");
     } catch (e) {
       toast.error(
-        e instanceof Error ? e.message : "Failed to receive items"
+        e instanceof Error
+          ? e.message
+          : "Failed to receive items"
       );
     } finally {
       setBusy(false);
@@ -275,20 +449,30 @@ export function PurchaseDetailsView({
       toast.success("Purchase order closed");
     } catch (e) {
       toast.error(
-        e instanceof Error ? e.message : "Failed to complete purchase"
+        e instanceof Error
+          ? e.message
+          : "Failed to complete purchase"
       );
     } finally {
       setBusy(false);
     }
   }
 
-  async function changePurchaseStatus(action: "approve" | "order", message: string) {
+  async function changePurchaseStatus(
+    action: "approve" | "order",
+    message: string
+  ) {
     setBusy(true);
+
     try {
       await patchAction({ action });
       toast.success(message);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to update purchase status");
+      toast.error(
+        e instanceof Error
+          ? e.message
+          : "Failed to update purchase status"
+      );
     } finally {
       setBusy(false);
     }
@@ -322,12 +506,19 @@ export function PurchaseDetailsView({
     );
   }
 
+  const availablePaymentTransitions =
+    PAYMENT_STATUS_TRANSITIONS[purchase.paymentStatus];
+
   return (
     <div>
       <PageHeader
         title={purchase.number}
-        description={`${purchase.supplier?.name ?? "No supplier"} · ${formatDate(purchase.date)}${
-          purchase.invoiceNumber ? ` · Invoice ${purchase.invoiceNumber}` : ""
+        description={`${
+          purchase.supplier?.name ?? "No supplier"
+        } · ${formatDate(purchase.date)}${
+          purchase.invoiceNumber
+            ? ` · Invoice ${purchase.invoiceNumber}`
+            : ""
         }`}
         onBack={() => navigate("purchases")}
         actions={
@@ -335,16 +526,17 @@ export function PurchaseDetailsView({
             <StatusBadge value={purchase.status} />
             <StatusBadge value={purchase.paymentStatus} />
 
-            {canManage && ["DRAFT", "SUBMITTED"].includes(purchase.status) && (
-              <Button
-                size="sm"
-                className="h-8 text-xs"
-                onClick={() => setConfirmAction("approve")}
-                disabled={busy}
-              >
-                Approve
-              </Button>
-            )}
+            {canManage &&
+              ["DRAFT", "SUBMITTED"].includes(purchase.status) && (
+                <Button
+                  size="sm"
+                  className="h-8 text-xs"
+                  onClick={() => setConfirmAction("approve")}
+                  disabled={busy}
+                >
+                  Approve
+                </Button>
+              )}
 
             {canManage && purchase.status === "APPROVED" && (
               <Button
@@ -370,34 +562,41 @@ export function PurchaseDetailsView({
               </Button>
             )}
 
-            {canManage && ["RECEIVED", "PARTIAL_RECEIVED"].includes(purchase.status) && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 text-xs"
-                onClick={() => setConfirmAction("close")}
-                disabled={busy}
-              >
-                <PackageCheck className="h-3.5 w-3.5 mr-1.5" />
-                Close Order
-              </Button>
-            )}
+            {canManage &&
+              ["RECEIVED", "PARTIAL_RECEIVED"].includes(
+                purchase.status
+              ) && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 text-xs"
+                  onClick={() => setConfirmAction("close")}
+                  disabled={busy}
+                >
+                  <PackageCheck className="h-3.5 w-3.5 mr-1.5" />
+                  Close Order
+                </Button>
+              )}
           </>
         }
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 mb-4">
+        {/* Supplier */}
         <Card className="border shadow-none">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm">Supplier</CardTitle>
           </CardHeader>
+
           <CardContent className="text-xs space-y-1.5">
             <p className="font-medium text-slate-800 text-sm">
               {purchase.supplier?.name ?? "—"}
             </p>
 
             {purchase.supplier?.phone && (
-              <p className="font-mono">+977 {purchase.supplier.phone}</p>
+              <p className="font-mono">
+                +977 {purchase.supplier.phone}
+              </p>
             )}
 
             {purchase.supplier?.contactPerson && (
@@ -414,62 +613,88 @@ export function PurchaseDetailsView({
           </CardContent>
         </Card>
 
+        {/* Order Summary */}
         <Card className="border shadow-none">
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm">Order Summary</CardTitle>
+            <CardTitle className="text-sm">
+              Order Summary
+            </CardTitle>
           </CardHeader>
+
           <CardContent className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
             <div>
-              <p className="text-[11px] text-muted-foreground">Date</p>
-              <p className="font-medium">{formatDate(purchase.date)}</p>
+              <p className="text-[11px] text-muted-foreground">
+                Date
+              </p>
+              <p className="font-medium">
+                {formatDate(purchase.date)}
+              </p>
             </div>
 
             <div>
-              <p className="text-[11px] text-muted-foreground">Recorded by</p>
-              <p className="font-medium">{purchase.userName ?? "—"}</p>
+              <p className="text-[11px] text-muted-foreground">
+                Recorded by
+              </p>
+              <p className="font-medium">
+                {purchase.userName ?? "—"}
+              </p>
             </div>
 
             <div>
-  <p className="text-[11px] text-muted-foreground">Subtotal</p>
-  <p className="font-medium">
-    {formatNPR(purchase.subtotal)}
-  </p>
-</div>
-
-<div>
-  <p className="text-[11px] text-muted-foreground">Tax</p>
-  <p className="font-medium">
-    {formatNPR(purchase.taxAmount)}
-  </p>
-</div>
-
-<div>
-  <p className="text-[11px] text-muted-foreground">Shipping</p>
-  <p className="font-medium">
-    {formatNPR(purchase.shippingCost)}
-  </p>
-</div>
-
-<div>
-  <p className="text-[11px] text-muted-foreground">Grand Total</p>
-  <p className="font-semibold">
-    {formatNPR(purchase.total)}
-  </p>
-</div>
+              <p className="text-[11px] text-muted-foreground">
+                Subtotal
+              </p>
+              <p className="font-medium">
+                {formatNPR(purchase.subtotal)}
+              </p>
+            </div>
 
             <div>
-              <p className="text-[11px] text-muted-foreground">Paid</p>
+              <p className="text-[11px] text-muted-foreground">
+                Tax
+              </p>
+              <p className="font-medium">
+                {formatNPR(purchase.taxAmount)}
+              </p>
+            </div>
+
+            <div>
+              <p className="text-[11px] text-muted-foreground">
+                Shipping
+              </p>
+              <p className="font-medium">
+                {formatNPR(purchase.shippingCost)}
+              </p>
+            </div>
+
+            <div>
+              <p className="text-[11px] text-muted-foreground">
+                Grand Total
+              </p>
+              <p className="font-semibold">
+                {formatNPR(purchase.total)}
+              </p>
+            </div>
+
+            <div>
+              <p className="text-[11px] text-muted-foreground">
+                Paid
+              </p>
               <p className="font-medium text-emerald-700">
                 {formatNPR(paidTotal)}
               </p>
             </div>
 
             <div>
-              <p className="text-[11px] text-muted-foreground">Due</p>
+              <p className="text-[11px] text-muted-foreground">
+                Due
+              </p>
               <p
                 className={
                   "font-medium " +
-                  (due > 0 ? "text-red-600" : "text-emerald-700")
+                  (due > 0
+                    ? "text-red-600"
+                    : "text-emerald-700")
                 }
               >
                 {formatNPR(due)}
@@ -477,21 +702,180 @@ export function PurchaseDetailsView({
             </div>
 
             <div>
-              <p className="text-[11px] text-muted-foreground">Payment</p>
+              <p className="text-[11px] text-muted-foreground">
+                Payment
+              </p>
               <StatusBadge value={purchase.paymentStatus} />
             </div>
-            <div className="col-span-2 border-t pt-2">
-              <Button variant="outline" size="sm" className="h-7 text-xs" disabled>
-                Record payment — coming soon
-              </Button>
+
+            {/* Payment Status Update */}
+            <div className="col-span-2 border-t pt-3 space-y-3">
+              <p className="text-[11px] font-medium text-muted-foreground">
+                Update payment status
+              </p>
+
+              {canUpdatePayment ? (
+                availablePaymentTransitions.length > 0 ? (
+                  <>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <select
+                        value={paymentStatusTarget}
+                        onChange={(e) => {
+                          const selectedStatus =
+                            e.target.value as PaymentStatus | "";
+
+                          setPaymentStatusTarget(selectedStatus);
+
+                          if (selectedStatus === "PARTIAL") {
+                            setPaymentAmount(
+                              purchase.paidAmount > 0
+                                ? String(purchase.paidAmount)
+                                : ""
+                            );
+                          } else {
+                            setPaymentAmount("");
+                          }
+                        }}
+                        disabled={busy}
+                        className="h-8 flex-1 rounded-md border border-input bg-background px-2 text-xs outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <option value="">
+                          Select new status
+                        </option>
+
+                        {availablePaymentTransitions.map(
+                          (status) => (
+                            <option
+                              key={status}
+                              value={status}
+                            >
+                              {PAYMENT_STATUS_LABELS[status]}
+                            </option>
+                          )
+                        )}
+                      </select>
+
+                      <Button
+                        size="sm"
+                        className="h-8 text-xs"
+                        disabled={
+                          !paymentStatusTarget ||
+                          busy ||
+                          (paymentStatusTarget === "PARTIAL" &&
+                            !paymentAmount.trim())
+                        }
+                        onClick={updatePaymentStatus}
+                      >
+                        {busy ? "Updating..." : "Update status"}
+                      </Button>
+                    </div>
+
+                    {/* Cumulative partial payment input */}
+                    {paymentStatusTarget === "PARTIAL" && (
+                      <div className="space-y-3 rounded-md border bg-slate-50 p-3">
+                        <div className="space-y-1.5">
+                          <label
+                            htmlFor="partial-payment-amount"
+                            className="text-xs font-medium"
+                          >
+                            Total amount paid so far (NPR)
+                          </label>
+
+                          <input
+                            id="partial-payment-amount"
+                            type="number"
+                            min={purchase.paidAmount}
+                            max={purchase.total}
+                            step="0.01"
+                            value={paymentAmount}
+                            onChange={(e) =>
+                              setPaymentAmount(e.target.value)
+                            }
+                            placeholder="Enter cumulative paid amount"
+                            disabled={busy}
+                            className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                          />
+                        </div>
+
+                        <div className="flex justify-between text-xs">
+                          <span className="text-muted-foreground">
+                            Previously paid
+                          </span>
+
+                          <span className="font-medium">
+                            {formatNPR(purchase.paidAmount)}
+                          </span>
+                        </div>
+
+                        <div className="flex justify-between text-xs">
+                          <span className="text-muted-foreground">
+                            New total paid
+                          </span>
+
+                          <span className="font-semibold text-emerald-700">
+                            {paymentAmount.trim() !== "" &&
+                            Number.isFinite(enteredPaymentAmount) &&
+                            enteredPaymentAmount >= 0
+                              ? formatNPR(enteredPaymentAmount)
+                              : "—"}
+                          </span>
+                        </div>
+
+                        <div className="flex justify-between border-t pt-2 text-xs">
+                          <span className="font-medium">
+                            Remaining due
+                          </span>
+
+                          <span className="font-semibold text-red-600">
+                            {formatNPR(previewDue)}
+                          </span>
+                        </div>
+
+                        <p className="text-[11px] text-muted-foreground">
+                          Enter the total amount paid to date,
+                          including previous payments. Do not
+                          enter only the latest payment.
+                        </p>
+                      </div>
+                    )}
+
+                    {paymentStatusTarget === "CLEARED" && (
+                      <p className="text-[11px] text-emerald-700">
+                        The entire outstanding amount will be
+                        marked as paid. Paid amount will become{" "}
+                        {formatNPR(purchase.total)}.
+                      </p>
+                    )}
+
+                    <p className="text-[11px] text-muted-foreground">
+                      Current status:{" "}
+                      {PAYMENT_STATUS_LABELS[
+                        purchase.paymentStatus
+                      ]}
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    This payment is refunded. Further changes
+                    require an explicit refund/reversal workflow.
+                  </p>
+                )
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Only ADMIN and SERVICE staff can update payment
+                  status.
+                </p>
+              )}
             </div>
           </CardContent>
         </Card>
 
+        {/* Notes */}
         <Card className="border shadow-none">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm">Notes</CardTitle>
           </CardHeader>
+
           <CardContent className="text-xs space-y-2">
             {purchase.notes && (
               <div className="rounded bg-amber-50 border border-amber-200 p-2 text-slate-700">
@@ -501,23 +885,38 @@ export function PurchaseDetailsView({
             )}
 
             {!purchase.notes && (
-              <p className="text-muted-foreground">No notes.</p>
+              <p className="text-muted-foreground">
+                No notes.
+              </p>
             )}
           </CardContent>
         </Card>
       </div>
 
+      {/* Purchase Items */}
       <div className="rounded-md border bg-white overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow className="bg-slate-50/80">
               <TableHead className="text-xs">Item</TableHead>
-              <TableHead className="text-xs text-center">Ordered</TableHead>
-              <TableHead className="text-xs text-center">Received</TableHead>
-              <TableHead className="text-xs text-center">Registered</TableHead>
-              <TableHead className="text-xs text-center">Pending</TableHead>
-              <TableHead className="text-xs text-right">Unit Cost</TableHead>
-              <TableHead className="text-xs text-right">Line Total</TableHead>
+              <TableHead className="text-xs text-center">
+                Ordered
+              </TableHead>
+              <TableHead className="text-xs text-center">
+                Received
+              </TableHead>
+              <TableHead className="text-xs text-center">
+                Registered
+              </TableHead>
+              <TableHead className="text-xs text-center">
+                Pending
+              </TableHead>
+              <TableHead className="text-xs text-right">
+                Unit Cost
+              </TableHead>
+              <TableHead className="text-xs text-right">
+                Line Total
+              </TableHead>
               <TableHead className="text-xs text-right" />
             </TableRow>
           </TableHeader>
@@ -525,7 +924,6 @@ export function PurchaseDetailsView({
           <TableBody>
             {purchase.items.map((item) => {
               const rem = remaining(item);
-
               const label = item.description || "Item";
               const sub = item.itemSku;
 
@@ -535,6 +933,7 @@ export function PurchaseDetailsView({
                     <p className="text-xs font-medium text-slate-800">
                       {label}
                     </p>
+
                     {sub && (
                       <p className="font-mono text-[11px] text-muted-foreground">
                         {sub}
@@ -565,11 +964,18 @@ export function PurchaseDetailsView({
                   </TableCell>
 
                   <TableCell className="text-center text-xs tabular-nums">
-                    {item.isMotorcycle ? item.registeredCount : "—"}
+                    {item.isMotorcycle
+                      ? item.registeredCount
+                      : "—"}
                   </TableCell>
 
                   <TableCell className="text-center text-xs tabular-nums">
-                    {item.isMotorcycle ? Math.max(0, item.receivedQty - item.registeredCount) : "—"}
+                    {item.isMotorcycle
+                      ? Math.max(
+                          0,
+                          item.receivedQty - item.registeredCount
+                        )
+                      : "—"}
                   </TableCell>
 
                   <TableCell className="text-right text-xs">
@@ -581,8 +987,11 @@ export function PurchaseDetailsView({
                   </TableCell>
 
                   <TableCell className="text-right">
-                    {canManage && rem > 0 &&
-                      ["ORDERED", "PARTIAL_RECEIVED"].includes(purchase.status) && (
+                    {canManage &&
+                      rem > 0 &&
+                      ["ORDERED", "PARTIAL_RECEIVED"].includes(
+                        purchase.status
+                      ) && (
                         <Button
                           variant="outline"
                           size="sm"
@@ -600,19 +1009,28 @@ export function PurchaseDetailsView({
                           Receive
                         </Button>
                       )}
+
                     {canManage &&
                       item.isMotorcycle &&
                       item.receivedQty > item.registeredCount &&
-                      ["ORDERED", "PARTIAL_RECEIVED", "RECEIVED"].includes(purchase.status) && (
+                      [
+                        "ORDERED",
+                        "PARTIAL_RECEIVED",
+                        "RECEIVED",
+                      ].includes(purchase.status) && (
                         <Button
                           variant="outline"
                           size="sm"
                           className="h-7 text-xs ml-1"
-                          onClick={() => setRegisterTarget({
-                            itemId: item.id,
-                            label,
-                            pending: item.receivedQty - item.registeredCount,
-                          })}
+                          onClick={() =>
+                            setRegisterTarget({
+                              itemId: item.id,
+                              label,
+                              pending:
+                                item.receivedQty -
+                                item.registeredCount,
+                            })
+                          }
                         >
                           Register bike
                         </Button>
@@ -623,7 +1041,10 @@ export function PurchaseDetailsView({
             })}
 
             <TableRow className="bg-slate-50/80">
-              <TableCell colSpan={7} className="text-xs text-right">
+              <TableCell
+                colSpan={7}
+                className="text-xs text-right"
+              >
                 Subtotal
               </TableCell>
               <TableCell className="text-right text-xs font-medium">
@@ -633,7 +1054,10 @@ export function PurchaseDetailsView({
             </TableRow>
 
             <TableRow className="bg-slate-50/80">
-              <TableCell colSpan={7} className="text-xs text-right">
+              <TableCell
+                colSpan={7}
+                className="text-xs text-right"
+              >
                 Tax
               </TableCell>
               <TableCell className="text-right text-xs font-medium">
@@ -643,7 +1067,10 @@ export function PurchaseDetailsView({
             </TableRow>
 
             <TableRow className="bg-slate-50/80">
-              <TableCell colSpan={7} className="text-xs font-semibold text-right">
+              <TableCell
+                colSpan={7}
+                className="text-xs font-semibold text-right"
+              >
                 Grand Total
               </TableCell>
               <TableCell className="text-right text-sm font-semibold">
@@ -655,6 +1082,7 @@ export function PurchaseDetailsView({
         </Table>
       </div>
 
+      {/* Receive Dialog */}
       {receiveOpen && receiveTarget && (
         <PurchaseReceiveDialog
           open
@@ -664,14 +1092,27 @@ export function PurchaseDetailsView({
           remaining={receiveTarget.remaining}
           onOpenChange={setReceiveOpen}
           onReceived={async () => {
-            await qc.refetchQueries({ queryKey: ["purchase", params.id], exact: true });
-            await qc.invalidateQueries({ queryKey: ["purchases"] });
-            await qc.invalidateQueries({ queryKey: ["inventory"] });
-            await qc.invalidateQueries({ queryKey: ["movements"] });
+            await qc.refetchQueries({
+              queryKey: ["purchase", params.id],
+              exact: true,
+            });
+
+            await qc.invalidateQueries({
+              queryKey: ["purchases"],
+            });
+
+            await qc.invalidateQueries({
+              queryKey: ["inventory"],
+            });
+
+            await qc.invalidateQueries({
+              queryKey: ["movements"],
+            });
           }}
         />
       )}
 
+      {/* Register Motorcycle Dialog */}
       {registerTarget && (
         <RegisterBikeDialog
           open
@@ -683,13 +1124,23 @@ export function PurchaseDetailsView({
             if (!open) setRegisterTarget(null);
           }}
           onRegistered={async () => {
-            await qc.refetchQueries({ queryKey: ["purchase", params.id], exact: true });
-            await qc.invalidateQueries({ queryKey: ["purchases"] });
-            await qc.invalidateQueries({ queryKey: ["motorcycles"] });
+            await qc.refetchQueries({
+              queryKey: ["purchase", params.id],
+              exact: true,
+            });
+
+            await qc.invalidateQueries({
+              queryKey: ["purchases"],
+            });
+
+            await qc.invalidateQueries({
+              queryKey: ["motorcycles"],
+            });
           }}
         />
       )}
 
+      {/* Purchase Action Confirmation */}
       <ConfirmDialog
         open={confirmAction !== null}
         onOpenChange={(open) => {
@@ -703,7 +1154,8 @@ export function PurchaseDetailsView({
               : "Close this purchase order?"
         }
         description={
-          confirmAction === "close" && purchase.status === "PARTIAL_RECEIVED"
+          confirmAction === "close" &&
+          purchase.status === "PARTIAL_RECEIVED"
             ? "Closing a partial PO means the remaining units will not arrive."
             : undefined
         }
@@ -718,13 +1170,28 @@ export function PurchaseDetailsView({
         loading={busy}
         onConfirm={() => {
           if (!confirmAction) return;
+
           setConfirmAction(null);
-          if (confirmAction === "approve") void changePurchaseStatus("approve", "Purchase order approved");
-          if (confirmAction === "order") void changePurchaseStatus("order", "Purchase order marked as ordered");
-          if (confirmAction === "close") void markCompleted();
+
+          if (confirmAction === "approve") {
+            void changePurchaseStatus(
+              "approve",
+              "Purchase order approved"
+            );
+          }
+
+          if (confirmAction === "order") {
+            void changePurchaseStatus(
+              "order",
+              "Purchase order marked as ordered"
+            );
+          }
+
+          if (confirmAction === "close") {
+            void markCompleted();
+          }
         }}
       />
-
     </div>
   );
 }

@@ -153,7 +153,7 @@ export function MotorcycleFormDialog({
           ...emptyForm(),
           brandName: motorcycle.brandName,
           modelName: motorcycle.modelName,
-          year: String(motorcycle.year),
+          year: String(motorcycle.modelYear ?? ""),
           displacement: motorcycle.displacement != null ? String(motorcycle.displacement) : "",
           color: motorcycle.color,
           variantName: motorcycle.variantName ?? "",
@@ -523,10 +523,10 @@ const suppliersQ = useQuery({
     try {
       if (motorcycle) {
         await api.put(`/api/motorcycles/${motorcycle.id}`, {
-          color: form.color.trim(),
           regNo: form.regNo.trim() || null,
           notes: form.description.trim() || null,
           isPricePublished: form.isPricePublished,
+          modelYear: Number(form.year),
         });
         if (Number(form.sellingPrice) !== Number(motorcycle.sellingPrice ?? 0)) {
           await api.patch(`/api/motorcycles/${motorcycle.id}/sell-price`, {

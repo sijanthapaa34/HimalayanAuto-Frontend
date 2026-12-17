@@ -32,6 +32,9 @@ import {
 } from "@/components/ui/table";
 import { ImagePlaceholder } from "@/components/shared/image-placeholder";
 import { useSaveSection, type WebsiteSectionPage } from "./hooks";
+import { ImageManager, type ImageValue } from "@/components/shared/image-manager";
+import { api } from "@/lib/api";
+import { resolveImageUrl } from "@/lib/image-url";
 
 /** Public listing status badge — PUBLISHED (green) / UNPUBLISHED (gray). */
 export function WebsiteStatusBadge({
@@ -96,7 +99,7 @@ export function Thumb({
   }
   return (
     <img
-      src={src}
+      src={resolveImageUrl(src)}
       alt={alt}
       onError={() => setBroken(true)}
       className={cn("rounded object-cover border border-slate-200 bg-slate-50 shrink-0", imgClassName)}
@@ -247,6 +250,7 @@ export function SectionEditorDialog(props: {
   return <SectionEditorDialogInner key={key} {...props} />;
 }
 
+
 function SectionEditorDialogInner({
   open,
   section,
@@ -259,6 +263,7 @@ function SectionEditorDialogInner({
   onOpenChange: (o: boolean) => void;
 }) {
   const save = useSaveSection();
+
   const [form, setForm] = useState({
     key: section?.key ?? "",
     title: section?.title ?? "",
@@ -268,56 +273,110 @@ function SectionEditorDialogInner({
     sortOrder: String(section?.sortOrder ?? 0),
     published: section?.published ?? true,
   });
-  const set = (k: keyof typeof form, v: string | boolean) => setForm((f) => ({ ...f, [k]: v }));
 
-  function submit() {
+  // One image per website section.
+  const [sectionImage, setSectionImage] = useState<ImageValue[]>(
+    section?.imageUrl ? [section.imageUrl] : []
+  );
+  const [uploadingImage, setUploadingImage] = useState(false);
+
+  const set = (k: keyof typeof form, v: string | boolean) =>
+    setForm((f) => ({ ...f, [k]: v }));
+
+  async function submit() {
+    if (uploadingImage || save.isPending) return;
+
     if (!form.title.trim()) {
       toast.error("Title is required");
       return;
     }
+
     if (!section && !form.key.trim()) {
       toast.error("Section key is required");
       return;
     }
-    save.mutate(
-      section
-        ? {
-            id: section.id,
-            title: form.title.trim(),
-            body: form.body.trim() || null,
-            ctaLabel: form.ctaLabel.trim() || null,
-            ctaView: form.ctaView || null,
-            sortOrder: Number(form.sortOrder) || 0,
-            published: form.published,
-          }
-        : {
-            key: form.key.trim(),
-            page,
-            title: form.title.trim(),
-            body: form.body.trim() || null,
-            ctaLabel: form.ctaLabel.trim() || null,
-            ctaView: form.ctaView || null,
-            sortOrder: Number(form.sortOrder) || 0,
-            published: form.published,
-          },
-      {
-        onSuccess: () => {
-          toast.success(section ? "Section updated" : "Section created");
-          onOpenChange(false);
-        },
-        onError: (e) => toast.error(e.message),
+
+    setUploadingImage(true);
+
+    try {
+      // Keep File objects local until Save. Upload only the newly selected file(s).
+      const pendingFiles = sectionImage.filter((image): image is File => image instanceof File);
+      let resolvedImages = sectionImage.filter((image): image is string => typeof image === "string");
+
+      if (pendingFiles.length > 0) {
+        const body = new FormData();
+        pendingFiles.forEach((file) => body.append("file", file));
+
+        const response = await api.post<{ urls: string[] }>("/api/uploads", body);
+        if (!response?.urls || response.urls.length !== pendingFiles.length) {
+          throw new Error("Image upload failed: the server returned an unexpected response.");
+        }
+
+        let uploadedIndex = 0;
+        resolvedImages = sectionImage.map((image) =>
+          image instanceof File ? response.urls[uploadedIndex++] : image
+        ).filter((image): image is string => typeof image === "string");
       }
-    );
+
+      // Store the returned /uploads/... paths so a failed section save can be retried
+      // without uploading the same image again.
+      setSectionImage(resolvedImages);
+      const imageUrl = resolvedImages[0]?.trim() || null;
+
+      save.mutate(
+        section
+          ? {
+              id: section.id,
+              title: form.title.trim(),
+              body: form.body.trim() || null,
+              imageUrl,
+              ctaLabel: form.ctaLabel.trim() || null,
+              ctaView: form.ctaView || null,
+              sortOrder: Number(form.sortOrder) || 0,
+              published: form.published,
+            }
+          : {
+              key: form.key.trim(),
+              page,
+              title: form.title.trim(),
+              body: form.body.trim() || null,
+              imageUrl,
+              ctaLabel: form.ctaLabel.trim() || null,
+              ctaView: form.ctaView || null,
+              sortOrder: Number(form.sortOrder) || 0,
+              published: form.published,
+            },
+        {
+          onSuccess: () => {
+            setUploadingImage(false);
+            toast.success(section ? "Section updated" : "Section created");
+            onOpenChange(false);
+          },
+          onError: (e) => {
+            setUploadingImage(false);
+            toast.error(e.message);
+          },
+        }
+      );
+    } catch (error) {
+      setUploadingImage(false);
+      toast.error(error instanceof Error ? error.message : "Unable to upload section image");
+    }
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => {
+      if (!uploadingImage && !save.isPending) onOpenChange(next);
+    }}>
       <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="text-base">
-            {section ? "Edit Section" : `Add Section${page ? ` — ${page}` : ""}`}
+            {section
+              ? "Edit Section"
+              : `Add Section${page ? ` — ${page}` : ""}`}
           </DialogTitle>
         </DialogHeader>
+
         <div className="space-y-3">
           {!section && (
             <div className="space-y-1">
@@ -326,13 +385,14 @@ function SectionEditorDialogInner({
                 className="h-8 text-sm font-mono"
                 value={form.key}
                 onChange={(e) => set("key", e.target.value)}
-                placeholder="e.g. about_intro, service_hours"
+                placeholder="e.g. our_story, our_commitment"
               />
               <p className="text-[11px] text-muted-foreground">
-                Unique identifier — the website template looks up sections by key (e.g. about_intro).
+                Unique identifier — the website template looks up sections by key.
               </p>
             </div>
           )}
+
           <div className="space-y-1">
             <Label className="text-xs">Title *</Label>
             <Input
@@ -342,6 +402,7 @@ function SectionEditorDialogInner({
               placeholder="Section headline"
             />
           </div>
+
           <div className="space-y-1">
             <Label className="text-xs">Body</Label>
             <Textarea
@@ -351,6 +412,25 @@ function SectionEditorDialogInner({
               placeholder="Section text — line breaks are kept on the website"
             />
           </div>
+
+          {/* Section image */}
+          <div className="space-y-2">
+            <div>
+              <Label className="text-xs">Section image</Label>
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                Upload an image to accompany this section. Recommended for
+                About Us editorial sections.
+              </p>
+            </div>
+
+            <ImageManager
+              images={sectionImage}
+              onChange={(next) => setSectionImage(next.slice(0, 1))}
+              max={1}
+              kind="motorcycle"
+            />
+          </div>
+
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
               <Label className="text-xs">CTA label</Label>
@@ -358,25 +438,38 @@ function SectionEditorDialogInner({
                 className="h-8 text-sm"
                 value={form.ctaLabel}
                 onChange={(e) => set("ctaLabel", e.target.value)}
-                placeholder="e.g. Book a service"
+                placeholder="e.g. Explore motorcycles"
               />
             </div>
+
             <div className="space-y-1">
               <Label className="text-xs">CTA target</Label>
-              <Select value={form.ctaView || "__none"} onValueChange={(v) => set("ctaView", v === "__none" ? "" : v)}>
+              <Select
+                value={form.ctaView || "__none"}
+                onValueChange={(v) =>
+                  set("ctaView", v === "__none" ? "" : v)
+                }
+              >
                 <SelectTrigger className="h-8 text-xs">
                   <SelectValue placeholder="None" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="__none" className="text-xs">— None —</SelectItem>
+                  <SelectItem value="__none" className="text-xs">
+                    — None —
+                  </SelectItem>
                   {CTA_VIEWS.map((c) => (
-                    <SelectItem key={c.value} value={c.value} className="text-xs">
+                    <SelectItem
+                      key={c.value}
+                      value={c.value}
+                      className="text-xs"
+                    >
                       {c.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
+
             <div className="space-y-1">
               <Label className="text-xs">Sort order</Label>
               <Input
@@ -386,6 +479,7 @@ function SectionEditorDialogInner({
                 onChange={(e) => set("sortOrder", e.target.value)}
               />
             </div>
+
             <div className="flex items-end gap-2 pb-0.5">
               <Switch
                 checked={form.published}
@@ -398,12 +492,31 @@ function SectionEditorDialogInner({
             </div>
           </div>
         </div>
+
         <DialogFooter className="gap-2">
-          <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => onOpenChange(false)} disabled={save.isPending}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 text-xs"
+            onClick={() => onOpenChange(false)}
+            disabled={save.isPending || uploadingImage}
+          >
             Cancel
           </Button>
-          <Button size="sm" className="h-8 text-xs" onClick={submit} disabled={save.isPending}>
-            {save.isPending ? "Saving..." : section ? "Save changes" : "Create section"}
+
+          <Button
+            size="sm"
+            className="h-8 text-xs"
+            onClick={submit}
+            disabled={save.isPending || uploadingImage}
+          >
+            {uploadingImage
+              ? "Uploading image..."
+              : save.isPending
+              ? "Saving..."
+              : section
+                ? "Save changes"
+                : "Create section"}
           </Button>
         </DialogFooter>
       </DialogContent>

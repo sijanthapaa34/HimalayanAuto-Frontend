@@ -17,7 +17,6 @@ import {
 } from "./hooks";
 import { MotoListingEditor } from "./moto-listing-editor";
 import { TableSkeleton, Thumb, WebsiteStatusBadge } from "./shared";
-import { ImageManager } from "@/components/shared/image-manager";
 import { PageHeader } from "@/components/shared/page-header";
 import { StatCard } from "@/components/shared/stat-card";
 import { EmptyState } from "@/components/shared/empty-state";

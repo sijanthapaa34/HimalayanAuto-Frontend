@@ -190,20 +190,20 @@ export function MotorcyclesView() {
         pageSize={PAGE_SIZE}
         serverPagination={{ page, pageSize: PAGE_SIZE, totalItems, onPageChange: setPage }}
         emptyMessage={totalItems === 0 && !hasFilters ? "No motorcycles in inventory yet" : "No units match the current filters"}
-        emptyAction={
-          canEdit && totalItems === 0 && !hasFilters ? (
-            <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => { setEditing(null); setFormOpen(true); }}>
-              <Plus className="h-3.5 w-3.5 mr-1.5" /> Add first motorcycle
-            </Button>
-          ) : undefined
-        }
+        // emptyAction={
+        //   canEdit && totalItems === 0 && !hasFilters ? (
+        //     <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => { setEditing(null); setFormOpen(true); }}>
+        //       <Plus className="h-3.5 w-3.5 mr-1.5" /> Add first motorcycle
+        //     </Button>
+        //   ) : undefined
+        // }
         toolbar={
           <>
-            {canEdit && (
+            {/* {canEdit && (
               <Button size="sm" className="h-8 text-xs" onClick={() => { setEditing(null); setFormOpen(true); }}>
                 <Plus className="h-3.5 w-3.5 mr-1.5" /> Add Motorcycle
               </Button>
-            )}
+            )} */}
             <Select value={brandFilter} onValueChange={(value) => { setBrandFilter(value); setPage(0); }}>
               <SelectTrigger className="h-8 w-36 text-xs" aria-label="Filter by brand">
                 <SelectValue placeholder="Brand" />

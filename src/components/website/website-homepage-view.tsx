@@ -5,7 +5,8 @@
 import { useState } from "react";
 import { Image as ImageIcon, LayoutTemplate, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { formatNPR } from "@/lib/format";
+import { api } from "@/lib/api";
+import { ImageManager, type ImageValue } from "@/components/shared/image-manager";
 import type { WebsiteBanner, WebsiteSection } from "@/lib/types";
 import {
   parseImages,
@@ -347,6 +348,7 @@ function BannerDialog(props: { open: boolean; banner: WebsiteBanner | null; onOp
   return <BannerDialogInner key={key} {...props} />;
 }
 
+
 function BannerDialogInner({
   open,
   banner,
@@ -357,49 +359,134 @@ function BannerDialogInner({
   onOpenChange: (o: boolean) => void;
 }) {
   const save = useSaveBanner();
+
   const [form, setForm] = useState({
     title: banner?.title ?? "",
     subtitle: banner?.subtitle ?? "",
-    imageUrl: banner?.imageUrl ?? "",
     ctaLabel: banner?.ctaLabel ?? "",
     ctaView: banner?.ctaView ?? "",
     sortOrder: String(banner?.sortOrder ?? 0),
     active: banner?.active ?? true,
   });
-  const set = (k: keyof typeof form, v: string | boolean) => setForm((f) => ({ ...f, [k]: v }));
 
-  function submit() {
+  const [images, setImages] = useState<ImageValue[]>(
+    banner?.imageUrl ? [banner.imageUrl] : []
+  );
+  const [uploadingImages, setUploadingImages] = useState(false);
+
+  const set = (k: keyof typeof form, v: string | boolean) =>
+    setForm((f) => ({ ...f, [k]: v }));
+
+  async function submit() {
+    if (uploadingImages || save.isPending) return;
+
     if (!form.title.trim()) {
       toast.error("Title is required");
       return;
     }
-    save.mutate(
-      {
-        ...(banner ? { id: banner.id } : {}),
-        title: form.title.trim(),
-        subtitle: form.subtitle.trim() || null,
-        imageUrl: form.imageUrl.trim() || null,
-        ctaLabel: form.ctaLabel.trim() || null,
-        ctaView: form.ctaView || null,
-        sortOrder: Number(form.sortOrder) || 0,
-        active: form.active,
-      },
-      {
-        onSuccess: () => {
-          toast.success(banner ? "Banner updated" : "Banner created");
-          onOpenChange(false);
-        },
-        onError: (e) => toast.error(e.message),
+
+    setUploadingImages(true);
+
+    try {
+      // Upload only newly selected files when Save is clicked.
+      const pendingFiles = images.filter(
+        (image): image is File => image instanceof File
+      );
+
+      let resolvedImages = images.filter(
+        (image): image is string => typeof image === "string"
+      );
+
+      if (pendingFiles.length > 0) {
+        const body = new FormData();
+
+        pendingFiles.forEach((file) => {
+          body.append("file", file);
+        });
+
+        const response = await api.post<{ urls: string[] }>(
+          "/api/uploads",
+          body
+        );
+
+        if (
+          !response?.urls ||
+          response.urls.length !== pendingFiles.length
+        ) {
+          throw new Error(
+            "Image upload failed: unexpected response from server."
+          );
+        }
+
+        let uploadedIndex = 0;
+
+        resolvedImages = images
+          .map((image) =>
+            image instanceof File
+              ? response.urls[uploadedIndex++]
+              : image
+          )
+          .filter((image): image is string => typeof image === "string");
       }
-    );
+
+      // Keep uploaded URLs locally so a failed banner save can be retried
+      // without uploading the same files again.
+      setImages(resolvedImages);
+
+      const imageUrl = resolvedImages[0]?.trim() || null;
+
+      save.mutate(
+        {
+          ...(banner ? { id: banner.id } : {}),
+          title: form.title.trim(),
+          subtitle: form.subtitle.trim() || null,
+          imageUrl,
+          ctaLabel: form.ctaLabel.trim() || null,
+          ctaView: form.ctaView || null,
+          sortOrder: Number(form.sortOrder) || 0,
+          active: form.active,
+        },
+        {
+          onSuccess: () => {
+            setUploadingImages(false);
+            toast.success(
+              banner ? "Banner updated" : "Banner created"
+            );
+            onOpenChange(false);
+          },
+          onError: (e) => {
+            setUploadingImages(false);
+            toast.error(e.message);
+          },
+        }
+      );
+    } catch (error) {
+      setUploadingImages(false);
+
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Unable to upload banner image"
+      );
+    }
   }
 
+  const busy = uploadingImages || save.isPending;
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!busy) onOpenChange(next);
+      }}
+    >
       <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="text-base">{banner ? "Edit Banner" : "Add Hero Banner"}</DialogTitle>
+          <DialogTitle className="text-base">
+            {banner ? "Edit Banner" : "Add Hero Banner"}
+          </DialogTitle>
         </DialogHeader>
+
         <div className="space-y-3">
           <div className="space-y-1">
             <Label className="text-xs">Title *</Label>
@@ -408,8 +495,10 @@ function BannerDialogInner({
               value={form.title}
               onChange={(e) => set("title", e.target.value)}
               placeholder="e.g. New CFMoto 450NK — Now in Pokhara"
+              disabled={busy}
             />
           </div>
+
           <div className="space-y-1">
             <Label className="text-xs">Subtitle</Label>
             <Input
@@ -417,26 +506,26 @@ function BannerDialogInner({
               value={form.subtitle}
               onChange={(e) => set("subtitle", e.target.value)}
               placeholder="Short supporting line"
+              disabled={busy}
             />
           </div>
-          <div className="space-y-1">
-            <Label className="text-xs">Image URL</Label>
-            {form.imageUrl.trim() !== "" && (
-              <Thumb
-                src={form.imageUrl}
-                kind="product"
-                alt="Banner preview"
-                className="h-24 w-full"
-                imgClassName="h-24 w-full"
-              />
-            )}
-            <Input
-              className="h-8 text-sm"
-              value={form.imageUrl}
-              onChange={(e) => set("imageUrl", e.target.value)}
-              placeholder="https://..."
+
+          <div className="space-y-2">
+            <div>
+              <Label className="text-xs">Banner image</Label>
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                Select an image for the homepage hero banner.
+              </p>
+            </div>
+
+            <ImageManager
+              images={images}
+              onChange={(next) => setImages(next.slice(0, 1))}
+              max={1}
+              kind="motorcycle"
             />
           </div>
+
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
               <Label className="text-xs">CTA label</Label>
@@ -445,24 +534,41 @@ function BannerDialogInner({
                 value={form.ctaLabel}
                 onChange={(e) => set("ctaLabel", e.target.value)}
                 placeholder="e.g. View Bikes"
+                disabled={busy}
               />
             </div>
+
             <div className="space-y-1">
               <Label className="text-xs">CTA target</Label>
-              <Select value={form.ctaView || "__none"} onValueChange={(v) => set("ctaView", v === "__none" ? "" : v)}>
+              <Select
+                value={form.ctaView || "__none"}
+                onValueChange={(v) =>
+                  set("ctaView", v === "__none" ? "" : v)
+                }
+                disabled={busy}
+              >
                 <SelectTrigger className="h-8 text-xs">
                   <SelectValue placeholder="None" />
                 </SelectTrigger>
+
                 <SelectContent>
-                  <SelectItem value="__none" className="text-xs">— None —</SelectItem>
+                  <SelectItem value="__none" className="text-xs">
+                    — None —
+                  </SelectItem>
+
                   {CTA_VIEWS.map((c) => (
-                    <SelectItem key={c.value} value={c.value} className="text-xs">
+                    <SelectItem
+                      key={c.value}
+                      value={c.value}
+                      className="text-xs"
+                    >
                       {c.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
+
             <div className="space-y-1">
               <Label className="text-xs">Sort order</Label>
               <Input
@@ -470,20 +576,48 @@ function BannerDialogInner({
                 className="h-8 text-sm"
                 value={form.sortOrder}
                 onChange={(e) => set("sortOrder", e.target.value)}
+                disabled={busy}
               />
             </div>
+
             <div className="flex items-end gap-2 pb-0.5">
-              <Switch checked={form.active} onCheckedChange={(v) => set("active", v)} aria-label="Toggle banner active" />
-              <Label className="text-xs text-muted-foreground cursor-pointer">{form.active ? "Active" : "Inactive"}</Label>
+              <Switch
+                checked={form.active}
+                onCheckedChange={(v) => set("active", v)}
+                aria-label="Toggle banner active"
+                disabled={busy}
+              />
+              <Label className="text-xs text-muted-foreground cursor-pointer">
+                {form.active ? "Active" : "Inactive"}
+              </Label>
             </div>
           </div>
         </div>
+
         <DialogFooter className="gap-2">
-          <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => onOpenChange(false)} disabled={save.isPending}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 text-xs"
+            onClick={() => onOpenChange(false)}
+            disabled={busy}
+          >
             Cancel
           </Button>
-          <Button size="sm" className="h-8 text-xs" onClick={submit} disabled={save.isPending}>
-            {save.isPending ? "Saving..." : banner ? "Save changes" : "Create banner"}
+
+          <Button
+            size="sm"
+            className="h-8 text-xs"
+            onClick={submit}
+            disabled={busy}
+          >
+            {uploadingImages
+              ? "Uploading image..."
+              : save.isPending
+                ? "Saving..."
+                : banner
+                  ? "Save changes"
+                  : "Create banner"}
           </Button>
         </DialogFooter>
       </DialogContent>

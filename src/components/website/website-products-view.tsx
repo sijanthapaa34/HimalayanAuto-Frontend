@@ -15,7 +15,8 @@ import {
   type WebsiteProductFilters,
 } from "./hooks";
 import { TableSkeleton, Thumb, WebsiteStatusBadge } from "./shared";
-import { ImageManager } from "@/components/shared/image-manager";
+import { ImageManager, type ImageValue } from "@/components/shared/image-manager";
+import { api } from "@/lib/api";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { useDebouncedValue } from "@/components/sales/hooks";
@@ -310,38 +311,77 @@ function ProductEditDialogInner({
   const update = useUpdateWebsiteProduct();
   const [description, setDescription] = useState(product?.websiteDescription ?? "");
   const [price, setPrice] = useState(product?.websitePrice != null ? String(product.websitePrice) : "");
-  const [images, setImages] = useState<string[]>(parseImages(product?.websiteImages));
+  const [images, setImages] = useState<ImageValue[]>(parseImages(product?.websiteImages));
+  const [uploadingImages, setUploadingImages] = useState(false);
 
   if (!product) return null;
 
   const finalPrice = productFinalPrice(product);
 
-  function save() {
-    if (!product) return;
+  async function save() {
+    if (!product || uploadingImages || update.isPending) return;
+
     const v = price.trim();
     if (v !== "" && (isNaN(Number(v)) || Number(v) < 0)) {
       toast.error("Enter a valid price override");
       return;
     }
-    update.mutate(
-      {
-        id: product.id,
-        websiteDescription: description.trim() || null,
-        websitePrice: v === "" ? null : Number(v),
-        websiteImages: images.map((i) => i.trim()).filter(Boolean),
-      },
-      {
-        onSuccess: () => {
-          toast.success("Product website info saved");
-          onOpenChange(false);
-        },
-        onError: (e) => toast.error(e.message),
+
+    setUploadingImages(true);
+
+    try {
+      // ImageManager keeps new files as File objects. Upload them only on Save.
+      const pendingFiles = images.filter((image): image is File => image instanceof File);
+      let resolvedImages = images.filter((image): image is string => typeof image === "string");
+
+      if (pendingFiles.length > 0) {
+        const body = new FormData();
+        pendingFiles.forEach((file) => body.append("file", file));
+
+        const response = await api.post<{ urls: string[] }>("/api/uploads", body);
+        if (!response?.urls || response.urls.length !== pendingFiles.length) {
+          throw new Error("Image upload failed: the server returned an unexpected response.");
+        }
+
+        let uploadedIndex = 0;
+        resolvedImages = images.map((image) =>
+          image instanceof File ? response.urls[uploadedIndex++] : image
+        ).filter((image): image is string => typeof image === "string");
       }
-    );
+
+      // Preserve uploaded paths in local state so a failed product update can be retried
+      // without uploading the same files again.
+      setImages(resolvedImages);
+
+      update.mutate(
+        {
+          id: product.id,
+          websiteDescription: description.trim() || null,
+          websitePrice: v === "" ? null : Number(v),
+          websiteImages: resolvedImages.map((image) => image.trim()).filter(Boolean),
+        },
+        {
+          onSuccess: () => {
+            setUploadingImages(false);
+            toast.success("Product website info saved");
+            onOpenChange(false);
+          },
+          onError: (e) => {
+            setUploadingImages(false);
+            toast.error(e.message);
+          },
+        }
+      );
+    } catch (error) {
+      setUploadingImages(false);
+      toast.error(error instanceof Error ? error.message : "Unable to upload product images");
+    }
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => {
+      if (!uploadingImages && !update.isPending) onOpenChange(next);
+    }}>
       <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="text-base">Website Info — {product.name}</DialogTitle>
@@ -379,11 +419,11 @@ function ProductEditDialogInner({
           />
         </div>
         <DialogFooter className="gap-2">
-          <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => onOpenChange(false)} disabled={update.isPending}>
+          <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => onOpenChange(false)} disabled={update.isPending || uploadingImages}>
             Cancel
           </Button>
-          <Button size="sm" className="h-8 text-xs" onClick={save} disabled={update.isPending}>
-            {update.isPending ? "Saving..." : "Save product info"}
+          <Button size="sm" className="h-8 text-xs" onClick={save} disabled={update.isPending || uploadingImages}>
+            {uploadingImages ? "Uploading images..." : update.isPending ? "Saving..." : "Save product info"}
           </Button>
         </DialogFooter>
       </DialogContent>

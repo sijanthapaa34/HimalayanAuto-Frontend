@@ -58,6 +58,7 @@ export interface UpdateVariantRequest {
   color?: string;
   colorHex?: string;
   priceNpr?: number;
+  sellingPrice?: number | null;
   isPublished?: boolean;
   displayOrder?: number;
   specifications?: CatalogSpec[];
